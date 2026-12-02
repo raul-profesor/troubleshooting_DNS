@@ -302,6 +302,7 @@ Ver [`tests/README.md`](tests/README.md). **No requiere AWS ni credenciales.**
 | Síntoma | Causa | Solución |
 |---|---|---|
 | `ExpiredToken` en `terraform plan` | Credenciales AWS caducadas | `aws sso login` o renueva las claves |
+| `Connection refused` en `ansible-playbook` | Las instancias aún no aceptan SSH | Ya se espera automáticamente; si persiste, revisa el SG de la instancia |
 | `No such file or directory` al conectar por SSH | La clave no tiene permisos 600 | `chmod 600 terraform/.ssh/*.pem` |
 | `Host key verification failed` | La instancia se recreó | `ssh-keygen -f ~/.ssh/known_hosts -R "<ip>"` |
 | `apt` se queja de un lock | cloud-init todavía trabajando | Espera un minuto y reintenta |

@@ -20,14 +20,31 @@
 #   make deploy
 # ===========================================================================
 
-- name: Preparacion comun (todas las maquinas)
+# ---------------------------------------------------------------------------
+# Espera a que SSH responda en las tres maquinas.
+#
+# OJO: esta espera TIENE que vivir en un play aparte, con gather_facts: false.
+#
+# El orden de ejecucion de un play es:
+#
+#     Gathering Facts (implicito)  ->  pre_tasks  ->  roles
+#
+# Es decir, la tarea de "Gathering Facts" se ejecuta ANTES que cualquier
+# pre_task. Si el "Gathering Facts" falla porque la instancia todavia no
+# acepta conexiones SSH, Ansible marca el host como UNREACHABLE y ABORTA el
+# play entero: los pre_tasks (donde estaria la espera) no llegan a
+# ejecutarse jamas. Por eso una espera en pre_tasks no protege de nada.
+#
+# La solucion es un primer play, con gather_facts desactivado, que espera al
+# puerto 22 desde el propio workstation (delegate_to: 127.0.0.1) y no toca
+# ninguna maquina. Solo cuando las tres aceptan SSH empieza el play real,
+# que ya puede recoger los facts con normalidad.
+# ---------------------------------------------------------------------------
+- name: Esperar a que SSH responda en las maquinas
   hosts: all
-  become: true
-  gather_facts: true
-  pre_tasks:
-    # Las instancias recien creadas tardan unos segundos en aceptar SSH.
-    # Sin esta espera, el "Gathering Facts" falla con "Connection refused" y
-    # el despliegue entero falla por una cuestion de tiempo.
+  become: false
+  gather_facts: false
+  tasks:
     - name: Esperar a que el puerto SSH este disponible
       ansible.builtin.wait_for:
         host: "{{ ansible_host | default(inventory_hostname) }}"
@@ -37,6 +54,11 @@
         state: started
       delegate_to: 127.0.0.1
       become: false
+
+- name: Preparacion comun (todas las maquinas)
+  hosts: all
+  become: true
+  gather_facts: true
   roles:
     - role: common
       tags: [common, always]

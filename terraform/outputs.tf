@@ -145,7 +145,7 @@ locals {
 
     [all:vars]
     project_name=${var.project_name}
-    environment=${var.environment}
+    lab_environment=${var.environment}
 
     # --- Dominio ---
     domain_name=${var.domain_name}
