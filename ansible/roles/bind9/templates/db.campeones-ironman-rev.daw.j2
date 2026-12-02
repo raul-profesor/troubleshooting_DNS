@@ -1,0 +1,53 @@
+; ===========================================================================
+; Zona inversa de {{ reverse_zone }}
+;
+; Corresponde a la red {{ network_cidr }}.
+;
+; ---------------------------------------------------------------------------
+; COMO FUNCIONA in-addr.arpa
+; ---------------------------------------------------------------------------
+; La resolucion inversa se consulta al reves. Para la IP {{ web_private_ip }}
+; la consulta es:
+;
+;     {{ web_private_ip.split('.') | reverse | join('.') }}.in-addr.arpa
+;
+; Esa consulta tiene que CAER DENTRO de una zona autoritativa. La zona que
+; usamos es "{{ reverse_zone }}", asi que la etiqueta del registro PTR es la
+; parte del nombre que SOBRA:
+;
+;     {{ web_private_ip.split('.') | reverse | join('.') }}.in-addr.arpa
+;     └──────────────┬─────────────┘└────┬────┘
+;           nombre completo           etiqueta
+;
+; En la practica 4.1 esto es lo que dice el enunciado: "los bytes de la IP
+; que teneis que poner en X.X son el 4o y el 3o respectivamente".
+;
+; OJO: si la etiqueta y el nombre de la zona no son coherentes, la zona
+; sigue siendo valida (named-checkzone dice OK) pero la resolucion inversa
+; NO devuelve nada. Es un error muy facil de cometer.
+; ---------------------------------------------------------------------------
+;
+; Este archivo lo genera el rol `bind9` y queda CORRECTO. El rol
+; `inject_errors` lo modifica para introducir el error 4.
+;
+; CONTROLADO POR EL ESCENARIO:
+;   - error 4 : el registro PTR del servidor web es incorrecto.
+; ===========================================================================
+
+$TTL {{ bind9_default_ttl }};
+@       IN      SOA     ns1.{{ domain_name }}. admin.{{ domain_name }}. (
+                        2026112801  ; Serial
+                        3600        ; Refresh
+                        900         ; Retry
+                        1209600     ; Expire
+                        3600 )      ; Negative Cache TTL
+
+@       IN      NS      ns1.{{ domain_name }}.
+
+; --- Servidor DNS del laboratorio --------------------------------------------
+{{ bind9_reverse_label_dns }} IN PTR ns1.{{ domain_name }}.
+
+; --- Servidor web ------------------------------------------------------------
+; OJO: el nombre del PTR debe terminar en PUNTO. Si no lo lleva, BIND9 le
+; anade el $ORIGIN de la zona y el resultado es un nombre invalido.
+{{ bind9_reverse_label_web }} IN PTR {{ web_hostname }}.

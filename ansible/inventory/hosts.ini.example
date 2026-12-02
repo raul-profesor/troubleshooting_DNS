@@ -1,0 +1,52 @@
+# ==========================================================
+# Inventario estatico de ejemplo (formato INI)
+#
+# SOLO se usa si prefieres gestionar las IPs a mano (por ejemplo, si ya
+# tienes las instancias creadas desde la consola de AWS). En ese caso:
+#
+#   1. Copia este fichero a inventory/hosts.ini
+#   2. Sustituye las IPs por las reales
+#   3. No ejecutes `terraform apply`
+#
+# El inventario generado por Terraform tiene el mismo formato, pero con las
+# IPs reales y la terna de errores ya sorteada.
+# ==========================================================
+
+[all:vars]
+# --- Dominio ---
+domain_name=campeones-ironman.daw
+web_hostname=www.campeones-ironman.daw
+
+# --- Red ---
+network_cidr=10.0.0.0/16
+reverse_zone=10.in-addr.arpa
+reverse_zone_prefix=10
+client_subnet=10.0.0.0/16
+
+# --- Direcciones ---
+dns_private_ip=10.0.0.10
+dns_public_ip=198.51.100.10
+web_private_ip=10.0.0.20
+web_public_ip=198.51.100.20
+client_private_ip=10.0.0.30
+client_public_ip=198.51.100.30
+
+# --- Security group del servidor DNS (escenario 7) ---
+dns_sg_id=sg-0000000000000000a
+dns_sg_udp53_enabled=true
+
+# --- Errores a introducir (los sortea el Makefile) ---
+dns_errors=3,4,5
+
+ansible_user=admin
+ansible_ssh_private_key_file=../terraform/.ssh/dns-lab-ud4.pem
+ansible_python_interpreter=/usr/bin/python3
+
+[dns]
+198.51.100.10 ansible_host=198.51.100.10 ansible_user=admin
+
+[web]
+198.51.100.20 ansible_host=198.51.100.20 ansible_user=ec2-user
+
+[client]
+198.51.100.30 ansible_host=198.51.100.30 ansible_user=admin

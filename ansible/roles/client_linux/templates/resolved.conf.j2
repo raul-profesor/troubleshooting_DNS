@@ -1,0 +1,14 @@
+# Configuracion del resolver del cliente de consultas DNS del laboratorio.
+#
+# El servidor DNS del laboratorio es el resolver principal.
+#
+# `dns` es un dominio ficticio que se anade al buscador de nombres para que
+# las consultas a "www.campeones-ironman.daw" NO se envien al DNS publico de la
+# configuracion del campus: asi queda claro que el alumno esta consultando
+# a NUESTRO servidor y no a otro.
+search champions-ironman.daw
+nameserver {{ client_resolver }}
+{% if client_fallback_resolver %}
+nameserver {{ client_fallback_resolver }}
+{% endif %}
+options timeout:2 attempts:2

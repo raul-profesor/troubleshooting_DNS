@@ -1,0 +1,127 @@
+---
+# ---------------------------------------------------------------------------
+# Variables comunes a todas las maquinas del laboratorio.
+#
+# Los valores de IPs, dominio y zona inversa los escribe Terraform en el
+# inventario (ansible/inventory/hosts.ini). Este fichero solo define lo que
+# NO depende de la infraestructura.
+# ---------------------------------------------------------------------------
+
+# --- Aplicacion web --------------------------------------------------------
+# La web de los 10 mejores de Ironman. Se despliega desde el repositorio
+# local (directorio app/ del proyecto), no desde Internet: asi el laboratorio
+# no depende de la red para poder preparar la maquina.
+app_source_dir: "{{ playbook_dir }}/../../app"
+app_root: /var/www/ironman
+app_user: root
+app_group: root
+app_dir_mode: "0755"
+app_file_mode: "0644"
+
+# --- Paquetes comunes -------------------------------------------------------
+# curl NO se instala en Amazon Linux 2023: la imagen ya trae "curl-minimal"
+# y el paquete "curl" completo entra en conflicto con el (error de depsolve).
+# En Debian si se instala, para que el alumno pueda usar curl con normalidad.
+common_packages: >-
+  {{ ['tar', 'vim'] + (['curl'] if ansible_os_family == 'Debian' else []) }}
+
+# --- Servidor web (nginx) --------------------------------------------------
+nginx_package: nginx
+nginx_conf_dir: /etc/nginx
+nginx_user: nginx
+nginx_worker_processes: "auto"
+
+# --- Servidor DNS (BIND9) --------------------------------------------------
+bind9_packages:
+  - bind9
+  - bind9utils
+  - bind9-doc
+  - dnsutils
+
+bind9_conf_dir: /etc/bind
+bind9_options_file: /etc/bind/named.conf.options
+bind9_local_file: /etc/bind/named.conf.local
+bind9_zone_direct_file: /etc/bind/db.campeones-ironman.daw
+bind9_zone_reverse_file: /etc/bind/db.campeones-ironman-rev.daw
+bind9_cache_dir: /var/cache/bind
+
+# IP en la que BIND9 debe escuchar. Es la IP privada del servidor DNS en la
+# red de la VPC. La resuelve el rol bind9 a partir de `dns_private_ip`.
+bind9_listen_ip: "{{ dns_private_ip }}"
+
+# Nombre del servidor DNS dentro de la zona autoritativa.
+bind9_ns_name: "ns1"
+
+# TTL por defecto de los registros de la zona.
+bind9_default_ttl: 3600
+
+# --- Zona inversa ----------------------------------------------------------
+# La etiqueta de un PTR dentro de la zona inversa es el nombre completo de
+# la consulta inversa (`dig -x`) MENOS el sufijo de la zona.
+#
+#   IP 10.0.0.20  ->  consulta  20.0.0.10.in-addr.arpa
+#   zona              10.in-addr.arpa
+#   etiqueta          0.0.20
+#
+# La zona y la etiqueta TIENEN que ser coherentes: si no, la zona es valida
+# (named-checkzone dice OK) pero la resolucion inversa no devuelve nada.
+#
+# Se calculan en Ansible porque dependen de la IP real de cada maquina, que
+# Terraform escribe en el inventario.
+#
+# Formula: dado el CIDR de red (p.ej. 10.0.0.0/16), la zona es el prefijo
+# invertido ("10.in-addr.arpa") y la etiqueta de una IP es el resto de
+# "d.c.b.a.in-addr.arpa" quitando la zona. Para 10.0.0.20:
+#   nombre completo = 20.0.0.10.in-addr.arpa
+#   zona            = 10.in-addr.arpa
+#   etiqueta        = 20.0.0   (los 3 ultimos octetos en orden inverso)
+bind9_reverse_label_dns: >-
+  {{ dns_private_ip.split('.')[3] }}.{{ dns_private_ip.split('.')[2] }}.{{ dns_private_ip.split('.')[1] }}
+bind9_reverse_label_web: >-
+  {{ web_private_ip.split('.')[3] }}.{{ web_private_ip.split('.')[2] }}.{{ web_private_ip.split('.')[1] }}
+
+# --- Cliente ----------------------------------------------------------------
+# El cliente usa el servidor DNS del laboratorio como resolver principal.
+client_resolver: "{{ dns_private_ip }}"
+
+# Resolver secundario (DNS publico de Google). El cliente lo consulta SOLO
+# cuando el servidor del laboratorio no responde, de forma que apt siga
+# funcionando aunque el escenario sorteado rompa la resolucion del laboratorio.
+# El orden de "nameserver" en /etc/resolv.conf marca la preferencia: primero
+# el del laboratorio, despues este.
+client_fallback_resolver: "8.8.8.8"
+
+# Fichero de hosts del cliente. Es donde se introduce el error 8 (una entrada
+# obsoleta que hace que el navegador muestre otra web). Se define aqui y no
+# en el grupo "client" porque el rol inject_errors lo usa desde el servidor
+# DNS, que hace delegate_to sobre el cliente.
+client_hosts_file: /etc/hosts
+
+# Paquetes de diagnostico que se instalan en el cliente.
+client_dns_packages:
+  - dnsutils
+  - bind9-host
+  - curl
+
+# --- Errores ----------------------------------------------------------------
+# La terna de errores la escribe Terraform en el inventario.
+#
+# OJO: en un inventario INI, Ansible NO interpreta el valor como una cadena
+# siempre. Segun lo que haya escrito:
+#   dns_errors=3,4,5  -> LISTA  ["3", "4", "5"]
+#   dns_errors=2      -> ENTERO 2
+#   dns_errors=       -> CADENA ""
+# Por eso se normalizan los tres casos a una LISTA de CADENAS.
+#
+# La lista es de CADENAS ("3", "4", "5") porque las condiciones del rol
+# inject_errors comparan con comillas: "'3' in dns_errors_list". Con enteros
+# ("3" -> 3) esas comparaciones nunca se cumplen y ningun error se inyecta.
+dns_errors_raw: "{{ dns_errors | default('') }}"
+dns_errors_list: >-
+  {{ (dns_errors_raw if (dns_errors_raw is sequence and dns_errors_raw is not string)
+      else ([dns_errors_raw] if (dns_errors_raw is number) else dns_errors_raw.split(',')))
+     | map('string') | map('trim') | select() | list }}
+
+# --- Comprobaciones ---------------------------------------------------------
+# Hostname usado en las pruebas HTTP con curl (--resolve).
+site_hostname: "{{ web_hostname }}"

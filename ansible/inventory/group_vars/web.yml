@@ -1,0 +1,10 @@
+---
+# ---------------------------------------------------------------------------
+# Variables del grupo "web" (servidor Amazon Linux 2023 con nginx).
+# ---------------------------------------------------------------------------
+
+# Puerto en el que nginx sirve la web de Ironman.
+web_port: 80
+
+# ServerName del virtual host: el FQDN completo del servidor web.
+web_server_name: "{{ web_hostname }}"

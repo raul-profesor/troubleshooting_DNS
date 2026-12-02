@@ -1,0 +1,618 @@
+/* ===========================================================================
+   IRONMAN World Championship — hoja de estilos
+   ===========================================================================
+   Diseno oscuro con acento ocre/naranja, inspirado en los colores de la
+   marca IRONMAN (Kona, Hawaii).
+
+   IMPORTANTE: la hoja no usa ninguna fuente ni recurso externo (ni CDN).
+   La web debe funcionar aunque el DNS este roto, y debe poder cargarse
+   accediendo por IP. Todo es local.
+   =========================================================================== */
+
+:root {
+  /* Colores */
+  --bg:            #0d1117;
+  --bg-alt:        #161b22;
+  --bg-card:       #1c2128;
+  --bg-card-hover: #232a33;
+
+  --border:        #2b323c;
+  --border-strong: #3d4652;
+
+  --text:          #e8edf4;
+  --text-dim:      #9aa7b6;
+  --text-faint:    #6b7887;
+
+  --accent:        #f5a623;
+  --accent-dark:   #d4880a;
+  --accent-soft:   rgba(245, 166, 35, 0.12);
+
+  --men:           #4aa3df;
+  --women:         #e0609a;
+
+  /* Tipografia */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+          "Liberation Mono", monospace;
+
+  /* Medidas */
+  --radius:    12px;
+  --radius-sm: 8px;
+  --shadow:    0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.5);
+  --max-width: 1180px;
+}
+
+/* --- Reset basico --------------------------------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+/* ===========================================================================
+   Cabecera
+   =========================================================================== */
+.hero {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%,
+      rgba(245, 166, 35, 0.14) 0%,
+      transparent 70%),
+    linear-gradient(180deg, var(--bg-alt) 0%, var(--bg) 100%);
+  border-bottom: 1px solid var(--border);
+  padding: 3.5rem 1.5rem 2.5rem;
+}
+
+.hero__inner {
+  max-width: var(--max-width);
+  margin: 0 auto;
+}
+
+.hero__eyebrow {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.hero__title {
+  margin: 0 0 1rem;
+  font-size: clamp(1.9rem, 5vw, 3.4rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  max-width: 18ch;
+}
+
+.hero__title-accent {
+  color: var(--accent);
+}
+
+.hero__subtitle {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--text-dim);
+  font-size: 1.05rem;
+}
+
+/* --- Cifras destacadas --------------------------------------------------- */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2.5rem;
+  margin: 2.25rem 0 0;
+}
+
+.stats__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.stats dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* ===========================================================================
+   Estructura general
+   =========================================================================== */
+.main {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.section {
+  padding: 3rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.section:last-of-type {
+  border-bottom: none;
+}
+
+.section--muted {
+  padding-bottom: 4rem;
+}
+
+.section__title {
+  margin: 0 0 0.5rem;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.section__title--small {
+  font-size: 1.15rem;
+}
+
+.section__lead {
+  margin: 0 0 1.75rem;
+  max-width: 65ch;
+  color: var(--text-dim);
+}
+
+/* ===========================================================================
+   Records del curso
+   =========================================================================== */
+.records {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.25rem;
+}
+
+.record-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+}
+
+.record-panel__title {
+  margin: 0 0 1rem;
+}
+
+.record-panel__badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+}
+
+.record-panel__badge--men {
+  color: var(--men);
+  background: rgba(74, 163, 223, 0.14);
+  border: 1px solid rgba(74, 163, 223, 0.35);
+}
+
+.record-panel__badge--women {
+  color: var(--women);
+  background: rgba(224, 96, 154, 0.14);
+  border: 1px solid rgba(224, 96, 154, 0.35);
+}
+
+.record-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.record-list__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.record-list__item:last-child {
+  border-bottom: none;
+}
+
+.record-list__label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.record-list__athlete {
+  font-weight: 600;
+  text-align: right;
+}
+
+.record-list__time {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.record-list__year {
+  font-size: 0.8rem;
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+/* ===========================================================================
+   Pestañas
+   =========================================================================== */
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-weight: 600;
+  padding: 0.7rem 1rem;
+  cursor: pointer;
+  margin-bottom: -1px;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab--active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px 4px 0 0;
+}
+
+/* ===========================================================================
+   Rejilla de atletas
+   =========================================================================== */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: transform 0.15s ease, border-color 0.15s ease,
+              background 0.15s ease;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  background: var(--bg-card-hover);
+}
+
+.card--open {
+  border-color: var(--accent);
+}
+
+/* --- Foto ---------------------------------------------------------------- */
+.card__photo {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  background: var(--bg-alt);
+  overflow: hidden;
+}
+
+.card__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+/* Tarjeta de iniciales para los atletas sin fotografia */
+.card__initials {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 3.5rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* Degradado derivado del nombre: estable y sin recursos externos */
+.card__initials--a { background: linear-gradient(135deg, #2d6ca2, #1b3f63); }
+.card__initials--b { background: linear-gradient(135deg, #a2653a, #6b3d1f); }
+.card__initials--c { background: linear-gradient(135deg, #3f7d5c, #234c38); }
+.card__initials--d { background: linear-gradient(135deg, #7a4a86, #4a2b52); }
+.card__initials--e { background: linear-gradient(135deg, #9c3f4a, #5e242b); }
+.card__initials--f { background: linear-gradient(135deg, #4a6f9c, #2b425e); }
+
+.card__rank {
+  position: absolute;
+  top: 0.7rem;
+  left: 0.7rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(13, 17, 23, 0.85);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(4px);
+}
+
+.card__rank-number {
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+
+.card__rank-label {
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+/* --- Cuerpo -------------------------------------------------------------- */
+.card__body {
+  padding: 1rem 1.1rem 1.15rem;
+}
+
+.card__name {
+  margin: 0 0 0.3rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.card__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.8rem;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.card__country {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  padding: 0.12rem 0.45rem;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(245, 166, 35, 0.25);
+}
+
+.card__titles {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.card__titles-number {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.card__titles-label {
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* --- Victorias (desplegable) --------------------------------------------- */
+.card__wins {
+  list-style: none;
+  margin: 0.8rem 0 0;
+  padding: 0.8rem 0 0;
+  border-top: 1px solid var(--border);
+  display: none;
+}
+
+.card--open .card__wins {
+  display: block;
+}
+
+.card__wins li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0;
+  font-size: 0.88rem;
+}
+
+.card__wins-year {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.card__wins-time {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+/* --- Pie de la tarjeta ---------------------------------------------------- */
+.card__toggle {
+  appearance: none;
+  background: none;
+  border: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.5rem 0 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.card__toggle:hover {
+  color: var(--accent);
+}
+
+.card__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.card__chevron {
+  transition: transform 0.15s ease;
+  display: inline-block;
+}
+
+.card--open .card__chevron {
+  transform: rotate(180deg);
+}
+
+/* ===========================================================================
+   Nota final
+   =========================================================================== */
+.note {
+  max-width: 70ch;
+  color: var(--text-dim);
+  font-size: 0.94rem;
+}
+
+.note p {
+  margin: 0 0 0.75rem;
+}
+
+.note p:last-child {
+  margin-bottom: 0;
+}
+
+/* ===========================================================================
+   Pie
+   =========================================================================== */
+.footer {
+  border-top: 1px solid var(--border);
+  margin-top: 2rem;
+  padding: 1.75rem 1.5rem;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 0.85rem;
+}
+
+.footer p {
+  margin: 0;
+}
+
+/* ===========================================================================
+   Responsive
+   =========================================================================== */
+@media (max-width: 600px) {
+  .hero {
+    padding: 2.25rem 1.25rem 1.75rem;
+  }
+
+  .main {
+    padding: 0 1.25rem;
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+
+  .stats {
+    gap: 1rem 1.75rem;
+  }
+
+  .stats dd {
+    font-size: 1.25rem;
+  }
+}
+
+/* ===========================================================================
+   Preferencia de movimiento reducido
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

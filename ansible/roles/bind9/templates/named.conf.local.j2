@@ -1,0 +1,26 @@
+// ===========================================================================
+// named.conf.local
+//
+// Declaracion de las zonas del laboratorio.
+//
+// Este archivo lo genera el rol `bind9` y queda CORRECTO. El rol
+// `inject_errors` puede modificarlo para introducir el error 1 (ruta o
+// nombre de archivo de zona incorrecto).
+//
+// CONTROLADO POR EL ESCENARIO:
+//   - error 1 : la ruta del archivo de zona directa deja de coincidir.
+// ===========================================================================
+
+// --- Zona directa -----------------------------------------------------------
+zone "{{ domain_name }}" {
+    type master;
+    file "{{ bind9_zone_direct_file }}";
+    allow-update { none; };
+};
+
+// --- Zona inversa -----------------------------------------------------------
+zone "{{ reverse_zone }}" {
+    type master;
+    file "{{ bind9_zone_reverse_file }}";
+    allow-update { none; };
+};

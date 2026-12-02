@@ -1,0 +1,15 @@
+---
+# ---------------------------------------------------------------------------
+# Rol common: preparacion basica de todas las maquinas.
+# ---------------------------------------------------------------------------
+
+- name: Esperar a que cloud-init termine
+  ansible.builtin.shell: |
+    cloud-init status --wait >/dev/null 2>&1 || true
+  changed_when: false
+
+- name: Instalar utilidades basicas de administracion
+  ansible.builtin.package:
+    name: "{{ common_packages }}"
+    state: present
+  become: true

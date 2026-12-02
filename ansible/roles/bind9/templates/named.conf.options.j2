@@ -1,0 +1,59 @@
+// ===========================================================================
+// named.conf.options
+//
+// Configuracion general del servidor DNS (BIND9).
+//
+// Este archivo lo genera el rol `bind9` y queda CORRECTO. El rol
+// `inject_errors` es quien introduce despues los errores del escenario.
+//
+// CONTROLADO POR EL ESCENARIO:
+//   - error 2 : se introduce un error de sintaxis aqui (punto y coma).
+//   - error 5 : se desactiva la recursion o se restringe mal la ACL.
+//   - error 7 : BIND9 deja de escuchar en la IP privada.
+// ===========================================================================
+
+// Lista de acceso con los hosts autorizados a hacer consultas recursivas.
+// Solo la red privada de la VPC del laboratorio.
+acl confiables {
+    {{ allowed_client_subnet }};
+};
+
+options {
+    // --- Directorio de cache -------------------------------------------------
+    // BIND9 guarda aqui las respuestas de las zonas externas que resuelve.
+    directory "/var/cache/bind";
+
+    // --- Consultas recursivas ------------------------------------------------
+    // Solo los hosts de la ACL "confiables" pueden hacer consultas recursivas.
+    // Es decir: solo pueden pedir la resolucion de nombres que NO son de
+    // nuestra zona (www.google.com, por ejemplo).
+    allow-recursion { confiables; };
+
+    // Las consultas autoritativas (las de nuestra propia zona) si se permiten
+    // a todo el mundo: cualquiera puede preguntarnos por campeones-ironman.daw.
+    allow-query { any; };
+
+    // La cache de recursion tiene las mismas restricciones que la recursion.
+    allow-query-cache { confiables; };
+
+    // --- Transferencias de zona ---------------------------------------------
+    // No permitimos que nadie nos pida el contenido de la zona. Esto es lo que
+    // se llama "DNS amplification": un atacante pregunta por campeones-ironman.daw y nuestra
+    // respuesta, mas grande, se la devuelve a su victima.
+    allow-transfer { none; };
+
+    // --- Escucha -------------------------------------------------------------
+    // BIND9 escucha en la IP privada de esta maquina y en localhost.
+    listen-on { {{ bind9_listen_ip }}; 127.0.0.1; };
+
+    // No respondemos a consultas por IPv6 (el laboratorio es solo IPv4).
+    // listen-on-v6 { any; };
+
+    // --- Zona por defecto ----------------------------------------------------
+    // Servidor de nombres raiz para las consultas recursivas externas.
+    // No es obligatorio: BIND9 tiene las direcciones de los roots compiladas.
+};
+
+// --- Notificaciones ---------------------------------------------------------
+// Si este servidor fuera secundario, avisaria al maestro de los cambios.
+// allow-notify { {{ bind9_ns_ip | default('127.0.0.1') }}; };

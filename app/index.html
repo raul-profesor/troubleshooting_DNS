@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IRONMAN World Championship — Los 10 mejores</title>
+  <meta name="description" content="Los 10 mayores koinadores del Campeonato Mundial de IRONMAN por numero de titulos.">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏊</text></svg>">
+</head>
+<body>
+
+  <!-- ===================================================================
+       Cabecera
+       =================================================================== -->
+  <header class="hero">
+    <div class="hero__inner">
+      <p class="hero__eyebrow">Campeonato Mundial &middot; Kailua-Kona, Haw&aacute;i</p>
+      <h1 class="hero__title">
+        Los 10 mejores del <span class="hero__title-accent">IRONMAN</span> World Championship
+      </h1>
+      <p class="hero__subtitle">
+        Ranking por n&uacute;mero de t&iacute;tulos-olimpicos, de 1978 a la actualidad.
+        Tres disciplines: 3,8&nbsp;km de nataci&oacute;n, 180&nbsp;km de bici y 42,2&nbsp;km a pie.
+      </p>
+
+      <dl class="stats" id="stats">
+        <div class="stats__item">
+          <dt>Ediciones</dt>
+          <dd>1978 &ndash; 2026</dd>
+        </div>
+        <div class="stats__item">
+          <dt>Campeones</dt>
+          <dd id="stat-champions">&mdash;</dd>
+        </div>
+        <div class="stats__item">
+          <dt>T&iacute;tulos</dt>
+          <dd id="stat-titles">&mdash;</dd>
+        </div>
+        <div class="stats__item">
+          <dt>Record del curso</dt>
+          <dd>7:35:53</dd>
+        </div>
+      </dl>
+    </div>
+  </header>
+
+  <main class="main">
+
+    <!-- =================================================================
+         Records de curso
+         ================================================================= -->
+    <section class="section" aria-labelledby="records-title">
+      <h2 class="section__title" id="records-title">Records del curso</h2>
+      <p class="section__lead">
+        Las mejores marcas registradas en el circuito de Kailua-Kona.
+      </p>
+
+      <div class="records">
+        <article class="record-panel">
+          <h3 class="record-panel__title">
+            <span class="record-panel__badge record-panel__badge--men">Hombres</span>
+          </h3>
+          <ul class="record-list" id="records-men"></ul>
+        </article>
+
+        <article class="record-panel">
+          <h3 class="record-panel__title">
+            <span class="record-panel__badge record-panel__badge--women">Mujeres</span>
+          </h3>
+          <ul class="record-list" id="records-women"></ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         Top 10
+         ================================================================= -->
+    <section class="section" aria-labelledby="top10-title">
+      <h2 class="section__title" id="top10-title">Los 10 primeros de la historia</h2>
+      <p class="section__lead">
+        Ordenados por n&uacute;mero de t&iacute;tulos. Pulsa una tarjeta para ver
+        los a&ntilde;os y los tiempos de cada victoria.
+      </p>
+
+      <div class="tabs" role="tablist" aria-label="Categor&iacute;a">
+        <button class="tab tab--active" role="tab" aria-selected="true" data-group="men">
+          Top 10 hombres
+        </button>
+        <button class="tab" role="tab" aria-selected="false" data-group="women">
+          Top 10 mujeres
+        </button>
+      </div>
+
+      <div class="grid" id="grid" aria-live="polite"></div>
+    </section>
+
+    <!-- =================================================================
+         Nota sobre los datos
+         ================================================================= -->
+    <section class="section section--muted">
+      <h2 class="section__title section__title--small">Sobre los datos</h2>
+      <div class="note">
+        <p>
+          T&iacute;tulos y tiempos del
+          <a href="https://en.wikipedia.org/wiki/Ironman_World_Championship"
+             target="_blank" rel="noopener noreferrer">
+            Campeonato Mundial de IRONMAN</a>,
+          desde 1978. En 2020 no se disputo por la pandemia y la edici&oacute;n
+          de 2021 se celebro en St. George, Utah.
+        </p>
+        <p>
+          Las fotograf&iacute;as proceden de
+          <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">
+            Wikimedia Commons</a>
+          con licencias libres. La atribucion completa de cada imagen esta en
+          <code>CREDITS.md</code>.
+        </p>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    <p>
+      Practica 4.1 &middot; Despliegue de aplicaciones web &middot; DEAW
+    </p>
+  </footer>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

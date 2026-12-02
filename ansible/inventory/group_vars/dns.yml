@@ -1,0 +1,12 @@
+---
+# ---------------------------------------------------------------------------
+# Variables del grupo "dns" (el servidor DNS con BIND9).
+#
+# Este grupo contiene SOLO el servidor DNS. El cliente de consultas es otro
+# grupo ("client") precisamente para que el rol inject_errors pueda
+# distinguishirlos sin depender del orden del inventario.
+# ---------------------------------------------------------------------------
+
+# La IP del cliente que se autoriza para hacer consultas recursivas.
+# Viene del inventario (Terraform lo deduce de la subred).
+allowed_client_subnet: "{{ client_subnet }}"

@@ -1,0 +1,126 @@
+---
+# ---------------------------------------------------------------------------
+# Rol bind9: instala y configura el servidor DNS (BIND9).
+#
+# Este rol SIEMPRE deja la configuracion CORRECTA. Es el rol `inject_errors`
+# quien, despues, introduce los errores del escenario sorteado.
+#
+# La configuracion sigue la practica 4.1:
+#   - named.conf.options : ACL de host confiables, recursion restringida,
+#                          cache y escucha en la IP privada.
+#   - named.conf.local   : declaracion de la zona directa y de la inversa.
+#   - db.campeones-ironman.daw         : zona directa (SOA, NS, A, CNAME).
+#   - db.campeones-ironman-rev.daw             : zona inversa (SOA, NS, PTR).
+# ---------------------------------------------------------------------------
+
+- name: Instalar BIND9 y sus utilidades
+  ansible.builtin.apt:
+    name: "{{ bind9_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+
+- name: Asegurar el directorio de cache de BIND
+  ansible.builtin.file:
+    path: "{{ bind9_cache_dir }}"
+    state: directory
+    owner: bind
+    group: bind
+    mode: "0755"
+  become: true
+
+- name: Guardar una copia de seguridad de la configuracion original
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ item }}.original"
+    remote_src: true
+    force: false
+    mode: "0644"
+  become: true
+  loop:
+    - "{{ bind9_options_file }}"
+    - "{{ bind9_local_file }}"
+  failed_when: false
+
+- name: Desplegar named.conf.options
+  ansible.builtin.template:
+    src: named.conf.options.j2
+    dest: "{{ bind9_options_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart bind9
+
+- name: Desplegar named.conf.local (declaracion de zonas)
+  ansible.builtin.template:
+    src: named.conf.local.j2
+    dest: "{{ bind9_local_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart bind9
+
+- name: Crear el archivo de zona directa
+  ansible.builtin.template:
+    src: db.campeones-ironman.daw.j2
+    dest: "{{ bind9_zone_direct_file }}"
+    owner: bind
+    group: bind
+    mode: "0644"
+  become: true
+  notify: Restart bind9
+
+- name: Crear el archivo de zona inversa
+  ansible.builtin.template:
+    src: db.campeones-ironman-rev.daw.j2
+    dest: "{{ bind9_zone_reverse_file }}"
+    owner: bind
+    group: bind
+    mode: "0644"
+  become: true
+  notify: Restart bind9
+
+- name: Validar la configuracion general con named-checkconf
+  ansible.builtin.command:
+    cmd: named-checkconf
+  become: true
+  changed_when: false
+
+- name: Validar la zona directa con named-checkzone
+  ansible.builtin.command:
+    cmd: "named-checkzone {{ domain_name }} {{ bind9_zone_direct_file }}"
+  become: true
+  changed_when: false
+
+- name: Validar la zona inversa con named-checkzone
+  ansible.builtin.command:
+    cmd: "named-checkzone {{ reverse_zone }} {{ bind9_zone_reverse_file }}"
+  become: true
+  changed_when: false
+
+- name: Arrancar y habilitar BIND9
+  ansible.builtin.systemd_service:
+    name: bind9
+    state: started
+    enabled: true
+    daemon_reload: true
+  become: true
+
+- name: Comprobar que BIND9 escucha en el puerto 53
+  ansible.builtin.shell: |
+    ss -lun | grep -q ':53 ' && echo LISTENING || echo NOT_LISTENING
+  become: true
+  register: bind9_listening
+  changed_when: false
+
+- name: Confirmar que BIND9 esta escuchando
+  ansible.builtin.assert:
+    that:
+      - "'LISTENING' in bind9_listening.stdout"
+    fail_msg: >-
+      BIND9 no esta escuchando en el puerto 53. Revisa el log del servicio
+      con: journalctl -u bind9 -n 30
+    success_msg: "BIND9 esta escuchando en el puerto 53"

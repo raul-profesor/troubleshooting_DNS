@@ -1,0 +1,77 @@
+---
+# ---------------------------------------------------------------------------
+# Rol webapp: despliega la web de los 10 mejores de Ironman y la sirve con
+# nginx en la maquina "web" (Amazon Linux 2023).
+#
+# La app es ESTATICA (HTML + CSS + JS, sin backend ni Docker) a proposito:
+# el unico servicio que puede fallar es nginx, de modo que cuando el alumno
+# ve que la web no carga, el problema es DNS o nginx, nunca "el runtime".
+# ---------------------------------------------------------------------------
+
+- name: Instalar nginx
+  ansible.builtin.package:
+    name: "{{ nginx_package }}"
+    state: present
+  become: true
+
+- name: Crear el directorio de la aplicacion
+  ansible.builtin.file:
+    path: "{{ app_root }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "{{ app_dir_mode }}"
+  become: true
+
+- name: Copiar la web de Ironman al servidor
+  ansible.builtin.copy:
+    src: "{{ app_source_dir }}/"
+    dest: "{{ app_root }}/"
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "{{ app_file_mode }}"
+    directory_mode: "{{ app_dir_mode }}"
+  become: true
+
+- name: Desplegar el virtual host de nginx
+  ansible.builtin.template:
+    src: ironman.conf.j2
+    dest: "{{ nginx_conf_dir }}/conf.d/ironman.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart nginx
+
+- name: Validar la sintaxis de nginx
+  ansible.builtin.command:
+    cmd: nginx -t
+  become: true
+  changed_when: false
+
+- name: Arrancar y habilitar nginx
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true
+    daemon_reload: true
+  become: true
+
+- name: Comprobar que la web responde
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ web_port }}/"
+    status_code: 200
+    timeout: 15
+  register: webapp_check
+  failed_when: false
+  changed_when: false
+
+- name: Confirmar que la web responde
+  ansible.builtin.assert:
+    that:
+      - webapp_check.status | default(0) == 200
+    fail_msg: >-
+      La web no responde con codigo 200 (estado:
+      {{ webapp_check.status | default('sin respuesta') }}).
+      Revisa el log de nginx: journalctl -u nginx -n 30
+    success_msg: "La web de Ironman responde con codigo 200"

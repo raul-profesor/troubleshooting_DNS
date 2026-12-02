@@ -1,0 +1,535 @@
+---
+# ---------------------------------------------------------------------------
+# Rol inject_errors: introduce los errores del escenario sorteado.
+#
+# Se ejecuta DESPUES de los roles bind9, webapp y client_linux, que dejan la
+# instalacion CORRECTA. Este rol la rompe.
+#
+# IMPORTANTE: este rol NO tiene forma de "revertir" los errores. El
+# laboratorio se despliega de una unica manera, con los errores dentro.
+# Que el alumno los diagnostique y los corrija es parte del ejercicio.
+#
+# Cada error se introduce y DESPUES se verifica con un `assert` que confirma
+# que el fallo esta presente. Si la verificacion falla, el despliegue se
+# detiene: es preferible un despliegue fallido a un despliegue que parece
+# roto pero no lo esta (el alumno perderia el tiempo persiguiendo un
+# sintoma que no existe).
+# ---------------------------------------------------------------------------
+
+- name: Mostrar los errores que se van a introducir
+  ansible.builtin.debug:
+    msg:
+      - "Laboratorio de troubleshooting DNS"
+      - "Errores a introducir: {{ dns_errors_list | join(', ') }}"
+      - "Servidor DNS: {{ groups['dns'][0] }} ({{ dns_private_ip }})"
+      - "Servidor web: {{ groups['web'][0] }} ({{ web_private_ip }})"
+      - "Cliente:      {{ groups['client'][0] }} ({{ client_private_ip }})"
+
+# ---------------------------------------------------------------------------
+# Comprobacion previa: la terna debe ser valida.
+#
+# El Makefile ya lo valida, pero se repite aqui para que un despliegue
+# manual (ansible-playbook con --extra-vars) no pueda producir un
+# laboratorio irresoluble.
+# ---------------------------------------------------------------------------
+- name: Comprobar que la combinacion de errores es valida
+  ansible.builtin.assert:
+    that:
+      - dns_errors_list | length > 0
+      - dns_errors_list | length <= 3
+      - dns_errors_list | map('int') | difference(inject_supported_errors) | length == 0
+      - dns_errors_list | unique | length == dns_errors_list | length
+    fail_msg: >-
+      Combinacion de errores invalida: {{ dns_errors_list | join(',') }}.
+      Los escenarios permitidos son {{ inject_supported_errors }} y no puede
+      haber repetidos. Combinaciones pedagogicamente validas:
+      {{ inject_valid_combinations | join(' | ') }}
+    success_msg: "Combinacion de errores valida: {{ dns_errors_list | join(',') }}"
+
+- name: Comprobar que la combinacion no se enmascara
+  ansible.builtin.assert:
+    that:
+      - not (2 in dns_errors_list | map('int') | list and dns_errors_list | length > 1)
+      - not (1 in dns_errors_list | map('int') | list and (dns_errors_list | map('int') | list) | intersect([3, 4, 5]) | length > 0)
+      - not (7 in dns_errors_list | map('int') | list and (dns_errors_list | map('int') | list) | intersect([3, 4, 5]) | length > 0)
+    fail_msg: >-
+      La combinacion {{ dns_errors_list | join(',') }} se enmascara: uno de
+      los errores oculta el sintoma de otro y el ejercicio seria irresoluble.
+      Combinaciones validas: {{ inject_valid_combinations | join(' | ') }}
+    success_msg: "La combinacion no se enmascara: el ejercicio es resoluble"
+
+# ===========================================================================
+# ERROR 1: la zona directa no se carga
+#
+# Se renombra el archivo de zona en el sistema de ficheros, pero
+# named.conf.local sigue declarando el nombre antiguo. BIND9 arranca, pero la
+# zona no se carga: las consultas a la zona devuelven SERVFAIL.
+# ===========================================================================
+- name: ERROR (1) - Renombrar el archivo de zona directa
+  ansible.builtin.command:
+    cmd: "mv {{ bind9_conf_dir }}/{{ inject_zone_file_real_name }} {{ bind9_conf_dir }}/{{ inject_zone_file_wrong_name }}"
+  become: true
+  when: "'1' in dns_errors_list"
+
+- name: ERROR (1) - Verificar que el archivo de zona ya no esta en su sitio
+  ansible.builtin.stat:
+    path: "{{ bind9_zone_direct_file }}"
+  become: true
+  register: zone_file_missing
+  when: "'1' in dns_errors_list"
+
+- name: ERROR (1) - Leer el declared de zonas para comprobarlo
+  # El fichero esta en la maquina DNS, no en el controlador: se lee con
+  # slurp (no con lookup('file')), que lo descarga del host remoto.
+  ansible.builtin.slurp:
+    src: "{{ bind9_local_file }}"
+  become: true
+  register: bind9_local_conf
+  when: "'1' in dns_errors_list"
+
+- name: ERROR (1) - Confirmar que la zona directa no se puede cargar
+  ansible.builtin.assert:
+    that:
+      # El archivo de zona ya no esta en disco con el nombre que declara
+      # named.conf.local, asi que BIND9 no puede cargarlo (SERVFAIL).
+      - not zone_file_missing.stat.exists
+      - inject_zone_file_real_name in (bind9_local_conf.content | b64decode)
+    fail_msg: >-
+      No se ha introducido el error 1: el archivo de zona sigue en su sitio.
+    success_msg: >-
+      Error 1 introducido: el archivo de zona se llama
+      {{ inject_zone_file_wrong_name }} pero named.conf.local declara
+      {{ inject_zone_file_real_name }}
+  when: "'1' in dns_errors_list"
+
+- name: ERROR (1) - Recargar BIND9 para que intente cargar la zona
+  ansible.builtin.systemd_service:
+    name: bind9
+    state: reloaded
+  become: true
+  when: "'1' in dns_errors_list"
+
+# ===========================================================================
+# ERROR 2: BIND9 no arranca
+#
+# Se quita el punto y coma de una directiva de named.conf.options. El
+# fichero ya no es valido: named-checkconf falla y el servicio no arranca.
+# ===========================================================================
+- name: ERROR (2) - Quitar el punto y coma de una directiva
+  ansible.builtin.replace:
+    path: "{{ bind9_options_file }}"
+    regexp: "{{ inject_syntax_broken_directive | regex_escape }}"
+    replace: "{{ inject_syntax_broken_result }}"
+  become: true
+  when: "'2' in dns_errors_list"
+
+- name: ERROR (2) - Comprobar que la configuracion ya no es valida
+  ansible.builtin.command:
+    cmd: named-checkconf
+  become: true
+  register: named_checkconf_broken
+  changed_when: false
+  failed_when: false
+  when: "'2' in dns_errors_list"
+
+- name: ERROR (2) - Intentar arrancar el servicio (debe fallar)
+  ansible.builtin.systemd_service:
+    name: bind9
+    state: restarted
+  become: true
+  register: bind9_restart_broken
+  failed_when: false
+  when: "'2' in dns_errors_list"
+
+- name: ERROR (2) - Comprobar que el servicio ha quedado caido
+  ansible.builtin.command:
+    cmd: systemctl is-active bind9
+  become: true
+  register: bind9_is_active
+  changed_when: false
+  failed_when: false
+  when: "'2' in dns_errors_list"
+
+- name: ERROR (2) - Confirmar que named-checkconf falla y el servicio esta caido
+  ansible.builtin.assert:
+    that:
+      - named_checkconf_broken.rc | default(0) != 0
+      - (bind9_is_active.stdout | default('') | trim) != 'active'
+    fail_msg: >-
+      No se ha introducido el error 2: la configuracion sigue siendo valida.
+      named-checkconf devolvio {{ named_checkconf_broken.rc | default('?') }} y
+      el servicio esta en estado '{{ bind9_is_active.stdout | default('?') | trim }}'.
+    success_msg: >-
+      Error 2 introducido: named-checkconf falla
+      ({{ named_checkconf_broken.stderr | default(named_checkconf_broken.stdout | default('')) | trim }})
+      y BIND9 no arranca (estado: {{ bind9_is_active.stdout | default('?') | trim }})
+  when: "'2' in dns_errors_list"
+
+# ===========================================================================
+# ERROR 3: la web apunta a una maquina equivocada
+#
+# El registro A del servidor web contiene la IP del servidor DNS en lugar de
+# la del servidor web. El DNS resuelve "correctamente" (devuelve una IP
+# valida), pero al intentar connectar no hay nadie escuchando.
+# ===========================================================================
+- name: ERROR (3) - Cambiar el registro A del servidor web por una IP incorrecta
+  ansible.builtin.replace:
+    path: "{{ bind9_zone_direct_file }}"
+    regexp: "^(\\s*{{ web_hostname.split('.')[0] }}\\s+IN\\s+A\\s+).*$"
+    replace: "\\g<1>{{ inject_wrong_web_a_record }}"
+  become: true
+  when: "'3' in dns_errors_list"
+
+- name: ERROR (3) - Verificar que el registro A apunta a la IP equivocada
+  ansible.builtin.shell: |
+    grep -qE '^\s*{{ web_hostname.split('.')[0] }}\s+IN\s+A\s+{{ inject_wrong_web_a_record | regex_escape }}\s*$' \
+      {{ bind9_zone_direct_file }} && echo BROKEN || echo OK
+  become: true
+  register: a_record_check
+  changed_when: false
+  when: "'3' in dns_errors_list"
+
+- name: ERROR (3) - Confirmar que el registro A esta mal
+  ansible.builtin.assert:
+    that:
+      - "'BROKEN' in a_record_check.stdout"
+    fail_msg: "No se ha introducido el error 3: el registro A sigue siendo correcto."
+    success_msg: >-
+      Error 3 introducido: {{ web_hostname }} resuelve a
+      {{ inject_wrong_web_a_record }} (la IP del servidor DNS) en lugar de
+      {{ web_private_ip }}
+  when: "'3' in dns_errors_list"
+
+- name: ERROR (3) - Recargar BIND9
+  ansible.builtin.systemd_service:
+    name: bind9
+    state: reloaded
+  become: true
+  when: "'3' in dns_errors_list"
+
+# ===========================================================================
+# ERROR 4: la resolucion inversa no funciona
+#
+# El registro PTR del servidor web se rompe de una de las tres formas
+# clasicas:
+#   inverted : el PTR se coloca bajo la etiqueta con los octetos invertidos
+#   no-dot   : falta el punto final del FQDN, BIND9 anade el $ORIGIN
+#   unknown  : el nombre al que apunta no existe en la zona
+#
+# En los tres casos la ZONA INVERSA se declara correctamente y la resolucion
+# DIRECTA sigue funcionando: solo se rompe la inversa, que es exactamente el
+# sintoma del escenario.
+# ===========================================================================
+- name: ERROR (4) - Romper la resolucion inversa
+  ansible.builtin.shell:
+    cmd: |
+      python3 - <<'PYEOF'
+      import re, sys
+
+      reverse_file = {{ bind9_zone_reverse_file | to_json }}
+      last_octet = {{ web_private_ip.split('.')[3] | to_json }}
+      # Etiqueta del PTR dentro de la zona inversa: los dos ultimos octetos
+      # de la IP en orden inverso ("20.0" para 10.0.0.20).
+      host_label = {{ (web_private_ip.split('.')[3] ~ '.' ~ web_private_ip.split('.')[2] ~ '.' ~ web_private_ip.split('.')[1]) | to_json }}
+      unknown_name = {{ inject_unknown_ptr_name | to_json }}
+      mode = {{ inject_reverse_error_mode | to_json }}
+      web_ip = {{ web_private_ip | to_json }}
+
+      with open(reverse_file) as fh:
+          lines = fh.readlines()
+
+      # Localiza la linea del PTR del servidor web:
+      #     <etiqueta><espacios>IN<espacios>PTR<espacios><fqdn>.<resto>
+      # El grupo 1 es la etiqueta (el ultimo octeto de la IP), el grupo 2 el
+      # FQDN completo (todo menos el punto final) y el grupo 3 el punto final
+      # mas el resto de la linea.
+      # La etiqueta del PTR son los dos ultimos octetos de la IP en orden
+      # inverso (p. ej. "20.0" para 10.0.0.20), de forma que la consulta
+      # dig -x caiga dentro de la zona.
+      pattern = re.compile(
+          r'^(\s*' + re.escape(host_label) + r'\s+IN\s+PTR\s+)'
+          r'([^\s]+\.[^\s]+?)(\.\s*;?\s*)$'
+      )
+
+      changed = False
+      out = []
+      for line in lines:
+          m = pattern.match(line)
+          if not m:
+              out.append(line)
+              continue
+
+          prefix, fqdn, suffix = m.group(1), m.group(2), m.group(3)
+          # El grupo 3 empieza por el punto final del FQDN; el resto (p. ej.
+          # el ';' de la directiva) se conserva tal cual.
+          tail = suffix[1:]
+
+          if mode == 'inverted':
+              # Los octetos de la etiqueta se ponen al reves. El PTR queda
+              # bajo '0.20' en lugar de '20.0', asi que la direccion
+              # 10.0.0.20 se queda SIN PTR: la resolucion inversa no
+              # devuelve nada, pero la zona sigue siendo valida.
+              octets = host_label.split('.')
+              inverted_label = '.'.join(reversed(octets))
+              out.append(f"{prefix.replace(host_label, inverted_label)}{fqdn}.{tail}")
+          elif mode == 'no-dot':
+              # Sin el punto final: BIND9 le anade el $ORIGIN de la zona.
+              out.append(f"{prefix}{fqdn}{tail}")
+          elif mode == 'unknown':
+              # El PTR apunta a un nombre que no existe en la zona.
+              out.append(f"{prefix}{unknown_name}.{tail}")
+          else:
+              sys.exit(f"Modo de error PTR desconocido: {mode}")
+
+          changed = True
+
+      if not changed:
+          sys.exit(
+              f"No se ha encontrado la linea del PTR de {last_octet} en {reverse_file}"
+          )
+
+      with open(reverse_file, 'w') as fh:
+          fh.writelines(out)
+      PYEOF
+  become: true
+  when: "'4' in dns_errors_list"
+
+- name: ERROR (4) - Verificar que el PTR ya no es el correcto
+  ansible.builtin.shell: |
+    grep -qE '^\s*{{ web_private_ip.split('.')[3] }}(\s|\.){{ web_private_ip.split('.')[2] }}\s+IN\s+PTR\s+{{ web_hostname }}\.\s*$' \
+      {{ bind9_zone_reverse_file }} && echo OK || echo BROKEN
+  become: true
+  register: ptr_check
+  changed_when: false
+  when: "'4' in dns_errors_list"
+
+- name: ERROR (4) - Confirmar que la resolucion inversa esta rota
+  ansible.builtin.assert:
+    that:
+      - "'BROKEN' in ptr_check.stdout"
+    fail_msg: "No se ha introducido el error 4: la resolucion inversa sigue siendo correcta."
+    success_msg: >-
+      Error 4 introducido: la resolucion inversa de {{ web_private_ip }} ya no
+      devuelve {{ web_hostname }} ({{ inject_reverse_error_mode }})
+  when: "'4' in dns_errors_list"
+
+- name: ERROR (4) - Recargar BIND9
+  ansible.builtin.systemd_service:
+    name: bind9
+    state: reloaded
+  become: true
+  when: "'4' in dns_errors_list"
+
+# ===========================================================================
+# ERROR 5: no resuelve Internet
+#
+# Se desactiva la recursion (o se restringe a una ACL que no incluye al
+# cliente). La zona propia sigue resolviendo: el alumno ve que
+# "www.campeones-ironman.daw" funciona y "www.google.com" no.
+# ===========================================================================
+- name: ERROR (5) - Romper la configuracion de recursion
+  ansible.builtin.replace:
+    path: "{{ bind9_options_file }}"
+    regexp: "(\\s*)allow-recursion\\s*\\{[^}]*\\};"
+    replace: "\\g<1>recursion no;"
+  become: true
+  when: "'5' in dns_errors_list and inject_recursion_error_mode == 'no-recursion'"
+
+- name: ERROR (5) - Restringir la recursion a una ACL que excluye al cliente
+  ansible.builtin.replace:
+    path: "{{ bind9_options_file }}"
+    regexp: "(\\s*)allow-recursion\\s*\\{[^}]*\\};"
+    replace: "\\g<1>allow-recursion { 203.0.113.0/24; };"
+  become: true
+  when: "'5' in dns_errors_list and inject_recursion_error_mode == 'bad-acl'"
+
+- name: ERROR (5) - Verificar que la recursion ya no esta habilitada para el cliente
+  ansible.builtin.shell: |
+    if grep -qE '^\s*recursion\s+no\s*;' {{ bind9_options_file }} \
+       || grep -qE 'allow-recursion\s*\{\s*203\.0\.113\.0/24\s*;\s*\}' {{ bind9_options_file }}; then
+      echo BROKEN
+    else
+      echo OK
+    fi
+  become: true
+  register: recursion_check
+  changed_when: false
+  when: "'5' in dns_errors_list"
+
+- name: ERROR (5) - Confirmar que la recursion esta rota
+  ansible.builtin.assert:
+    that:
+      - "'BROKEN' in recursion_check.stdout"
+    fail_msg: "No se ha introducido el error 5: la recursion sigue configurada."
+    success_msg: >-
+      Error 5 introducido: la recursion esta desactivada
+      ({{ inject_recursion_error_mode }}), asi que las zonas externas no
+      resuelven
+  when: "'5' in dns_errors_list"
+
+- name: ERROR (5) - Recargar BIND9
+  ansible.builtin.systemd_service:
+    name: bind9
+    state: reloaded
+  become: true
+  when: "'5' in dns_errors_list"
+
+# ===========================================================================
+# ERROR 7: no responde desde el cliente
+#
+# Dos componentes:
+#   a) BIND9 deja de escuchar en la IP privada y solo escucha en 127.0.0.1.
+#      Desde la propia maquina el servidor funciona; desde el cliente, no.
+#   b) El security group no tiene reglas de ingress para el puerto 53.
+#      Este lo controla Terraform (variable dns_sg_udp53_enabled): el SG se
+#      crea SIN las reglas cuando el 7 esta entre los errores.
+#
+# NOTA: si el error 2 tambien esta activo, BIND9 no arrancara y este bloque
+# no podra verificar nada. Por eso el 2 solo puede desplegarse en solitario.
+# ===========================================================================
+- name: ERROR (7) - Hacer que BIND9 escuche solo en 127.0.0.1
+  ansible.builtin.replace:
+    path: "{{ bind9_options_file }}"
+    regexp: "listen-on\\s*\\{[^}]*\\};"
+    replace: "listen-on { {{ inject_wrong_listen_ip }}; };"
+  become: true
+  when: "'7' in dns_errors_list"
+
+- name: ERROR (7) - Recargar BIND9 para que aplique el nuevo listen-on
+  ansible.builtin.systemd_service:
+    name: bind9
+    state: reloaded
+  become: true
+  when: "'7' in dns_errors_list"
+
+- name: ERROR (7) - Esperar a que BIND9 aplique el nuevo listen-on
+  # Tras el reload, BIND9 tarda un instante en cerrar el socket antiguo y abrir
+  # el nuevo. Se espera a que el socket de la IP privada desaparezca Y a que
+  # BIND9 este escuchando en el loopback, que es lo que dice la configuracion.
+  ansible.builtin.shell: |
+    for i in $(seq 1 30); do
+      if ! ss -lun | grep -q '{{ bind9_listen_ip }}:53' \
+         && ss -lun | grep -q '127\.0\.0\.1:53'; then
+        echo APLICADO; exit 0
+      fi
+      sleep 1
+    done
+    echo SIN-APLICAR
+  become: true
+  register: listen_wait
+  changed_when: false
+  when: "'7' in dns_errors_list"
+
+- name: ERROR (7) - Verificar que BIND9 ya no escucha en la IP privada
+  # La comprobacion va DESPUES de recargar: hasta que BIND9 no recarga, sigue
+  # escuchando en el socket viejo y el puerto 53 no se ve libre.
+  # OJO con los centinelas: "BROKEN" CONTIENE la subcadena "OK" (BR-OK-EN), asi
+  # que un "'OK' in stdout" daba falso positivo. Se usan valores sin solape
+  # entre si ("SIGUE" / "LIBRE" no se contienen mutuamente).
+  ansible.builtin.shell: |
+    ss -lun | grep -q '{{ bind9_listen_ip }}:53' && echo SIGUE || echo LIBRE
+  become: true
+  register: listen_check
+  changed_when: false
+  when: "'7' in dns_errors_list"
+
+- name: ERROR (7) - Confirmar que BIND9 no escucha en la IP privada
+  ansible.builtin.assert:
+    that:
+      - "'LIBRE' in listen_check.stdout"
+      - "'SIGUE' not in listen_check.stdout"
+    fail_msg: >-
+      No se ha introducido el error 7: BIND9 sigue escuchando en
+      {{ bind9_listen_ip }}.
+    success_msg: >-
+      Error 7 introducido: BIND9 escucha solo en {{ inject_wrong_listen_ip }}
+      y el security group no permite el puerto 53
+  when: "'7' in dns_errors_list"
+
+- name: ERROR (7) - Comprobar el estado del security group del servidor DNS
+  ansible.builtin.debug:
+    msg: >-
+      Security group del servidor DNS ({{ dns_sg_id }}):
+      reglas de ingress para el puerto 53 =
+      {{ 'SI' if dns_sg_udp53_enabled | bool else 'NO (regla omitida: este es parte del error 7)' }}.
+      El alumno debe comprobarlo con:
+      aws ec2 describe-security-group-rules --filters Name=group-id,Values={{ dns_sg_id }}
+
+# ===========================================================================
+# ERROR 8: el navegador muestra otra web
+#
+# Se anade una entrada obsoleta en el fichero hosts del cliente. El
+# `hosts` tiene prioridad sobre el DNS, asi que el navegador va a la IP
+# equivocada aunque la resolucion DNS sea CORRECTA.
+#
+# El sintoma es caracteristico: `nslookup` devuelve la IP correcta, pero el
+# navegador no muestra nuestra web.
+# ===========================================================================
+- name: ERROR (8) - Anadir una entrada obsoleta en el hosts del cliente
+  ansible.builtin.lineinfile:
+    path: "{{ client_hosts_file }}"
+    line: "{{ inject_hosts_stale_entry }}"
+    state: present
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  delegate_to: "{{ groups['client'][0] }}"
+  when: "'8' in dns_errors_list"
+
+- name: ERROR (8) - Verificar que la entrada obsoleta esta en el hosts
+  ansible.builtin.shell: |
+    grep -qF '{{ inject_hosts_stale_entry }}' {{ client_hosts_file }} && echo BROKEN || echo OK
+  become: true
+  register: hosts_check
+  changed_when: false
+  delegate_to: "{{ groups['client'][0] }}"
+  when: "'8' in dns_errors_list"
+
+- name: ERROR (8) - Confirmar que la entrada obsoleta esta presente
+  ansible.builtin.assert:
+    that:
+      - "'BROKEN' in hosts_check.stdout"
+    fail_msg: "No se ha introducido el error 8: la entrada no esta en el hosts."
+    success_msg: >-
+      Error 8 introducido: el hosts del cliente contiene
+      "{{ inject_hosts_stale_entry }}"
+  when: "'8' in dns_errors_list"
+
+- name: ERROR (8) - Comprobar que el hosts gana al DNS en el cliente
+  ansible.builtin.shell: |
+    getent hosts {{ web_hostname }} | awk '{print $1}' | head -1
+  become: true
+  register: hosts_resolution
+  changed_when: false
+  delegate_to: "{{ groups['client'][0] }}"
+  when: "'8' in dns_errors_list"
+
+- name: ERROR (8) - Mostrar la resolucion real del cliente
+  ansible.builtin.debug:
+    msg: >-
+      El cliente resuelve {{ web_hostname }} a
+      {{ hosts_resolution.stdout | trim | default('sin respuesta') }}
+      (deberia ser {{ web_private_ip }}). El hosts tiene prioridad sobre el DNS.
+
+# ===========================================================================
+# Resumen final
+# ===========================================================================
+- name: Resumen de los errores introducidos
+  ansible.builtin.debug:
+    msg:
+      - "=========================================================="
+      - " LABORATORIO DE TROUBLESHOOTING DNS DESPLIEGADO"
+      - "=========================================================="
+      - " Errores introducidos: {{ dns_errors_list | join(', ') }}"
+      - ""
+      - " El alumno recibe SOLO la ficha de incidencia (INCIDENCIAS.md),"
+      - " nunca la solucion (GUIA_RESOLUCION.md)."
+      - ""
+      - " Comprobaciones rapidas desde el cliente:"
+      - "   nslookup {{ web_hostname }} {{ dns_private_ip }}"
+      - "   nslookup {{ web_private_ip }} {{ dns_private_ip }}"
+      - "   nslookup www.google.com {{ dns_private_ip }}"
+      - "   curl -sI http://{{ web_public_ip }}/"
+      - "=========================================================="

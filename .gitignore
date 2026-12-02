@@ -1,0 +1,32 @@
+# --- Terraform ---
+terraform/.terraform/
+terraform/.ssh/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/crash.log
+terraform/crash.*.log
+# terraform/.terraform.lock.hcl SI se versiona (fija las versiones de los providers)
+
+# --- Ansible ---
+ansible/inventory/hosts.ini
+ansible/.retry
+ansible/*.retry
+
+# --- Estado local del despliegue ---
+.dns_errors
+
+# --- Claves y credenciales ---
+*.pem
+*.key
+*.pub
+.env
+.env.*
+!.env.example
+
+# --- Sistema operativo y editores ---
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/

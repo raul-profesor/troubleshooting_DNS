@@ -1,0 +1,42 @@
+# ===========================================================================
+# Virtual host de la web de Ironman
+#
+# Sirve la aplicacion estatica en {{ app_root }}.
+#
+# `server_name` es el FQDN del servidor web ({{ web_server_name }}). Cuando el
+# alumno llega aqui con el DNS roto, la web sigue funcionando por IP: ese es
+# justamente el punto pedagogico del escenario 3 (distinguir un problema de
+# resolucion DNS de un problema del servicio web).
+# ===========================================================================
+
+server {
+    listen      {{ web_port }};
+    listen      [::]:{{ web_port }};
+    server_name {{ web_server_name }} _;
+
+    root  {{ app_root }};
+    index index.html;
+
+    charset utf-8;
+
+    access_log /var/log/nginx/ironman.access.log;
+    error_log  /var/log/nginx/ironman.error.log;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # Las fotos de los atletas.
+    location /img/ {
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+
+    # Comprobacion de salud: el profesor (o el alumno) puede verificar que el
+    # servicio web vive, sin depender de la resolucion de nombres.
+    location /health {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "OK\n";
+    }
+}

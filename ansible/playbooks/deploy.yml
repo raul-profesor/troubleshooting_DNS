@@ -1,0 +1,78 @@
+---
+# ===========================================================================
+# Despliegue del laboratorio de troubleshooting DNS
+#
+#   1. common        -> preparacion basica de las tres maquinas
+#   2. bind9         -> instala y configura BIND9 CORRECTAMENTE
+#   3. webapp        -> despliega la web de Ironman y la sirve con nginx
+#   4. client_linux  -> prepara el cliente de consultas
+#   5. inject_errors -> ROMPE la instalacion con los 3 errores sorteados
+#
+# El ultimo paso es el que convierte una instalacion correcta en un
+# laboratorio de diagnostico. A partir de ahi, el alumno investiga.
+#
+# Uso habitual (el inventario lo genera Terraform):
+#
+#   ansible-playbook playbooks/deploy.yml -i inventory/hosts.ini
+#
+# O, mas comodo, con el Makefile:
+#
+#   make deploy
+# ===========================================================================
+
+- name: Preparacion comun (todas las maquinas)
+  hosts: all
+  become: true
+  gather_facts: true
+  pre_tasks:
+    # Las instancias recien creadas tardan unos segundos en aceptar SSH.
+    # Sin esta espera, el "Gathering Facts" falla con "Connection refused" y
+    # el despliegue entero falla por una cuestion de tiempo.
+    - name: Esperar a que el puerto SSH este disponible
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host | default(inventory_hostname) }}"
+        port: 22
+        timeout: 300
+        delay: 10
+        state: started
+      delegate_to: 127.0.0.1
+      become: false
+  roles:
+    - role: common
+      tags: [common, always]
+
+- name: Configurar el servidor DNS (BIND9)
+  hosts: dns
+  become: true
+  gather_facts: true
+  tags: [dns, deploy]
+  roles:
+    - role: bind9
+      tags: [bind9, deploy]
+
+- name: Desplegar la web de Ironman (nginx)
+  hosts: web
+  become: true
+  gather_facts: true
+  tags: [web, deploy]
+  roles:
+    - role: webapp
+      tags: [webapp, deploy]
+
+- name: Preparar el cliente de consultas DNS
+  hosts: client
+  become: true
+  gather_facts: true
+  tags: [client, deploy]
+  roles:
+    - role: client_linux
+      tags: [client, deploy]
+
+- name: Introducir los errores del escenario sorteado
+  hosts: dns
+  become: true
+  gather_facts: true
+  tags: [errors, deploy]
+  roles:
+    - role: inject_errors
+      tags: [inject, deploy]
