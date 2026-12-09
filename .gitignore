@@ -18,7 +18,7 @@ ansible/*.retry
 # --- Documentación ---
 docs/
 *.md
-!README.md
+!/README.md
 
 # --- Claves y credenciales ---
 *.pem
