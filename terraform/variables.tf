@@ -73,13 +73,13 @@ variable "web_hostname" {
 
 variable "dns_errors" {
   description = <<-EOT
-    Lista de errores a introducir, separados por coma (p. ej. "3,4,5").
+    Lista de errores a introducir, separados por coma (p. ej. "3,4,5" o "3,4").
     Valores permitidos: 1, 2, 3, 4, 5, 7, 8.
 
-    Si se deja vacia, el Makefile sortea una combinacion valida de 3 errores
-    (ver docs/superpowers/specs/2026-11-28-dns-troubleshooting-lab-design.md,
-    apartado 6.2). El escenario 2 es incompatible con cualquier otro error,
-    porque enmascara al resto: solo puede desplegarse en solitario.
+    Si se deja vacia, el Makefile sortea una combinacion valida de 2 o 3
+    errores entre las 14 compatibles (ver scripts/select_errors.sh).
+    El escenario 2 es incompatible con cualquier otro error, porque enmascara
+    al resto: solo puede desplegarse en solitario.
   EOT
   type        = string
   default     = ""
@@ -91,7 +91,7 @@ variable "dns_errors" {
     ))
     error_message = <<-EOT
       dns_errors debe ser una lista de numeros de escenario separados por coma.
-      Valores permitidos: 1, 2, 3, 4, 5, 7, 8. Ejemplo: "3,4,5".
+      Valores permitidos: 1, 2, 3, 4, 5, 7, 8. Ejemplo: "3,4,5" o "3,4".
     EOT
   }
 }

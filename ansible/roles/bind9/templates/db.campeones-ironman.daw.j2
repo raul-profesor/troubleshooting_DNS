@@ -2,13 +2,6 @@
 ; Zona directa de {{ domain_name }}
 ;
 ; Archivo de zona del dominio de trabajo del laboratorio.
-;
-; Este archivo lo genera el rol `bind9` y queda CORRECTO. El rol
-; `inject_errors` lo modifica para introducir el error 3 (registro A con la
-; IP equivocada).
-;
-; CONTROLADO POR EL ESCENARIO:
-;   - error 3 : el registro A de {{ web_hostname }} apunta a otra IP.
 ; ===========================================================================
 
 $TTL {{ bind9_default_ttl }};
@@ -27,8 +20,6 @@ $TTL {{ bind9_default_ttl }};
 ns1     IN      A       {{ dns_private_ip }}
 
 ; --- Servidor web ------------------------------------------------------------
-; El registro A de "{{ web_hostname.split('.')[0] }}" es el que usa el alumno
-; (nslookup www.campeones-ironman.daw) y el que rompe el error 3.
 {{ web_hostname.split('.')[0] }} IN A   {{ web_private_ip }}
 
 ; --- Alias del servidor web (para practicar la resolucion de CNAMEs) ---------

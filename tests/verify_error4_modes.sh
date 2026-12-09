@@ -22,6 +22,10 @@ WORK="${WORK:-/tmp/opencode}"
 PORT=5399
 ALL_OK=1
 
+# El directorio de trabajo debe existir: aqui se escribe el script Python que
+# luego se copia al contenedor. Si no existe, 'docker cp' falla.
+mkdir -p "$WORK"
+
 ROLE="$DIR/../ansible/roles/inject_errors/tasks/main.yml"
 
 # --- Renderiza el bloque Python del ROL con los valores de prueba ----------
@@ -30,10 +34,32 @@ render() {
 import yaml, re, json, sys
 mode, outfile, role = sys.argv[1], sys.argv[2], sys.argv[3]
 TASKS = yaml.safe_load(open(role))
-t = [x for x in TASKS
-     if x.get('name', '').startswith('ERROR (4) - Romper la resolucion')][0]
-py = re.search(r"<<'PYEOF'\n(.*?)\nPYEOF",
-               t['ansible.builtin.shell']['cmd'], re.S).group(1)
+
+def task_cmd(t):
+    """Devuelve el comando de shell de una tarea.
+
+    En YAML, 'ansible.builtin.shell' puede ser un dict con la clave 'cmd' o
+    directamente un string (bloque escalar). Se contemplan las dos formas.
+    """
+    sh = t.get('ansible.builtin.shell')
+    if sh is None:
+        return ''
+    if isinstance(sh, str):
+        return sh
+    return sh.get('cmd', '') or ''
+
+# La tarea del error 4 es la UNICA cuyo bloque Python inyecta el PTR roto.
+# Se localiza por su contenido (contiene 'PYEOF' y trabaja con la zona
+# inversa) en lugar de por su nombre, porque el nombre de la tarea ha
+# cambiado varias veces y no debe acoplar el test a el.
+candidates = [x for x in TASKS
+              if isinstance(x, dict)
+              and 'PYEOF' in task_cmd(x)
+              and 'reverse_file' in task_cmd(x)]
+assert len(candidates) == 1, \
+    f'se esperaba 1 tarea con el bloque Python del error 4, hay {len(candidates)}'
+t = candidates[0]
+py = re.search(r"<<'PYEOF'\n(.*?)\nPYEOF", task_cmd(t), re.S).group(1)
 vals = {
     '{{ bind9_zone_reverse_file | to_json }}': json.dumps('/tmp/db.campeones-ironman-rev.daw'),
     "{{ web_private_ip.split('.')[3] | to_json }}": json.dumps('20'),

@@ -165,11 +165,11 @@ locals {
     client_private_ip=${module.client.private_ip}
     client_public_ip=${module.client.public_ip}
 
-    # --- Security group del servidor DNS (escenario 7) ---
+    # --- Security group del servidor DNS ---
     dns_sg_id=${aws_security_group.dns.id}
     dns_sg_udp53_enabled=${var.dns_sg_udp53_enabled}
 
-    # --- Errores a introducir ---
+    # --- Parametros del escenario ---
     dns_errors=${var.dns_errors}
 
     ansible_ssh_private_key_file=${abspath(local_file.deploy_private_key.filename)}

@@ -87,6 +87,7 @@ BASE_OPTIONS = """acl confiables {
 
 options {
     directory "/var/cache/bind";
+    recursion yes;
     allow-recursion { confiables; };
     allow-query { any; };
     allow-query-cache { confiables; };
@@ -239,8 +240,22 @@ check(not x or x[0] != 'www.campeones-ironman.daw.',
 # ===========================================================================
 banner('ERROR 5: recursion desactivada')
 prepare()
-sh("sed -i 's#allow-recursion { confiables; };#recursion no;#' /tmp/named.conf.options")
+# El rol inject_errors elimina AMBAS directivas "recursion" (la "recursion yes;"
+# de la plantilla base y la linea de la ACL) y deja una sola: "recursion no;".
+# Se replica aqui con sed. Si se dejaran las dos, BIND9 rechazaria la
+# configuracion con "'recursion' redefined" y el escenario 5 quedaria
+# enmascarado por el escenario 2 (BIND9 no arranca).
+sh("sed -i '/^[[:space:]]*recursion[[:space:]]\\+yes[[:space:]]*;/d; "
+   "s#allow-recursion { confiables; };#recursion no;#' /tmp/named.conf.options")
 print('  ', sh("grep recursion /tmp/named.conf.options"))
+# La configuracion debe seguir siendo valida (una sola directiva "recursion").
+n_directives = sh("grep -cE '^[[:space:]]*recursion[[:space:]]+(yes|no)[[:space:]]*;' "
+                   "/tmp/named.conf.options").strip()
+check(n_directives == '1',
+      'queda una sola directiva recursion (config valida)',
+      f'quedan {n_directives} directivas recursion')
+sh("named-checkconf -z /tmp/named.check.conf >/dev/null 2>&1 || "
+   "named-checkconf /tmp/named.check.conf >/dev/null 2>&1")
 start_named()
 st_ext = dig_status('www.google.com A')
 st_own = dig_status('www.campeones-ironman.daw A')

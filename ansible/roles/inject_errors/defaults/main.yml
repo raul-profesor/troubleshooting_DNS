@@ -1,28 +1,4 @@
 ---
-# ---------------------------------------------------------------------------
-# Valores por defecto del rol inject_errors.
-#
-# CATALOGO DE ERRORES (ver docs/superpowers/specs/2026-11-28-dns-troubleshooting-lab-design.md)
-#
-#   1. La zona no se carga: el archivo de zona tiene otro nombre o la ruta
-#      en named.conf.local no coincide.
-#   2. BIND9 no arranca: error de sintaxis en named.conf.options.
-#   3. La web apunta a una maquina equivocada: el registro A del servidor web
-#      contiene la IP del servidor DNS o una IP obsoleta.
-#   4. La resolucion inversa no funciona: el PTR es incorrecto (octetos
-#      invertidos, punto final ausente o nombre inexistente).
-#   5. No resuelve Internet: recursion desactivada o ACL incorrecta.
-#   7. No responde desde el cliente: BIND9 escucha solo en 127.0.0.1 y/o el
-#      security group no permite el puerto 53.
-#   8. El navegador muestra otra web: entrada obsoleta en el fichero hosts
-#      del cliente.
-#
-# El rol NO tiene forma de "revertir" los errores: el laboratorio se despliega
-# de una unica manera, con los errores dentro. Que el alumno los diagnostique
-# y los corrija es parte del ejercicio.
-# ---------------------------------------------------------------------------
-
-# --- Listado de escenarios soportados ---------------------------------------
 inject_supported_errors:
   - 1
   - 2
@@ -32,56 +8,45 @@ inject_supported_errors:
   - 7
   - 8
 
-# --- Tabla de combinaciones pedagogicamente validas -------------------------
-# Solo se puede desplegar una de estas. El script scripts/select_errors.sh
-# sortea entre ellas y el Makefile valida la terna antes de desplegar.
+# Las combinaciones que el laboratorio puede desplegar sin que un error
+# enmascare el sintoma de otro. Debe coincidir con la lista de
+# scripts/select_errors.sh (la tabla de compatibilidad).
 #
-# El criterio es el ENMASCARAMIENTO:
-#   - El 2 (BIND no arranca) tapa a todos los demas.
-#   - El 1 (zona vacia) tapa a 3, 4 y 5.
-#   - El 7 (sin conectividad) tapa a 3, 4 y 5.
+#   - El 2 (BIND no arranca) enmascara a todos: solo en solitario.
+#   - El 1 (zona vacia) y el 7 (sin conectividad) enmascaran a 3, 4 y 5.
+#
+# Se sortean tanto ternas como pares: 5 + 9 = 14 combinaciones.
 inject_valid_combinations:
+  # --- Ternas ---
   - "1,7,8"
   - "3,4,5"
   - "3,4,8"
   - "3,5,8"
   - "4,5,8"
+  # --- Pares ---
+  - "1,7"
+  - "1,8"
+  - "3,4"
+  - "3,5"
+  - "3,8"
+  - "4,5"
+  - "4,8"
+  - "5,8"
+  - "7,8"
 
-# --- Valores para introducir cada error --------------------------------------
-
-# Error 1: nombre real del archivo de zona directa en el servidor.
 inject_zone_file_real_name: "db.campeones-ironman.daw"
-# ... y el nombre con el que se declara en named.conf.local (distinto).
 inject_zone_file_wrong_name: "db.campeones-ironman-zone.daw"
 
-# Error 2: la directiva de named.conf.options a la que se le quita el ';' final.
-# El texto debe coincidir EXACTAMENTE con lo que hay en la plantilla, porque
-# la sustitucion se hace de forma literal.
 inject_syntax_broken_directive: "allow-query-cache { confiables; }"
 inject_syntax_broken_result: "allow-query-cache { confiables }"
 
-# Error 3: IP a la que apunta el registro A del servidor web.
-# Por defecto, la IP PRIVADA DEL SERVIDOR DNS (un error clasico: confundir
-# las direcciones de las dos maquinas).
 inject_wrong_web_a_record: "{{ dns_private_ip }}"
 
-# Error 4: forma en que se rompe el PTR del servidor web.
-#   "inverted" : octetos invertidos (la IP esta al reves)
-#   "no-dot"   : falta el punto final, BIND9 anade el $ORIGIN
-#   "unknown"  : apunta a un nombre que no existe en la zona
 inject_reverse_error_mode: "inverted"
 inject_unknown_ptr_name: "servidor-inexistente.{{ domain_name }}"
 
-# Error 5: como se rompe la recursion.
-#   "no-recursion" : recursion no;
-#   "bad-acl"       : allow-recursion con una ACL que no incluye al cliente
 inject_recursion_error_mode: "no-recursion"
 
-# Error 7: BIND9 deja de escuchar en la IP privada.
 inject_wrong_listen_ip: "127.0.0.1"
 
-# Error 8: entrada obsoleta en el fichero hosts del cliente.
-# Apunta a una IP de la red privada que no corresponde a ningun servidor del
-# laboratorio: el navegador mostrara otra web (o un error) en lugar de la
-# nuestra.
 inject_hosts_stale_entry: "10.0.0.250 {{ web_hostname }}"

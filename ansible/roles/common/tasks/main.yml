@@ -8,8 +8,48 @@
     cloud-init status --wait >/dev/null 2>&1 || true
   changed_when: false
 
+# El laboratorio es solo IPv4: las instancias no tienen direccion ni ruta
+# IPv6 global. Algunos mirrors (p. ej. cdn-aws.deb.debian.org) tambien
+# publican AAAA, y apt puede intentar esas direcciones y fallar con
+# "Network is unreachable" aunque IPv4 funcione. Se fuerza IPv4 en apt para
+# que la instalacion sea determinista.
+- name: Forzar a apt a usar IPv4
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/99force-ipv4
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      // El laboratorio no dispone de IPv6: usar siempre IPv4.
+      Acquire::ForceIPv4 "true";
+  become: true
+  when: ansible_facts['os_family'] == 'Debian'
+
 - name: Instalar utilidades basicas de administracion
   ansible.builtin.package:
     name: "{{ common_packages }}"
     state: present
   become: true
+
+# git es necesario en el servidor web: el rol webapp clona la aplicacion
+# desde su repositorio de GitHub.
+#
+# Se instala aparte, y no junto a common_packages, porque en Debian el modulo
+# package no actualiza el indice de apt antes de buscar: sin el, da
+# "No package matching 'git' is available" aunque el paquete este en el
+# repositorio. En AL2023 (dnf) el mismo modulo resuelve bien el nombre.
+- name: Instalar git en Debian
+  ansible.builtin.apt:
+    name: git
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Instalar git en Amazon Linux
+  ansible.builtin.package:
+    name: git
+    state: present
+  become: true
+  when: ansible_facts['os_family'] != 'Debian'

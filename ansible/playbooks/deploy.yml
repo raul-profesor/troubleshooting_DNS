@@ -3,13 +3,10 @@
 # Despliegue del laboratorio de troubleshooting DNS
 #
 #   1. common        -> preparacion basica de las tres maquinas
-#   2. bind9         -> instala y configura BIND9 CORRECTAMENTE
+#   2. bind9         -> instala y configura BIND9
 #   3. webapp        -> despliega la web de Ironman y la sirve con nginx
 #   4. client_linux  -> prepara el cliente de consultas
-#   5. inject_errors -> ROMPE la instalacion con los 3 errores sorteados
-#
-# El ultimo paso es el que convierte una instalacion correcta en un
-# laboratorio de diagnostico. A partir de ahi, el alumno investiga.
+#   5. inject_errors -> aplica la configuracion final del laboratorio
 #
 # Uso habitual (el inventario lo genera Terraform):
 #
@@ -90,7 +87,7 @@
     - role: client_linux
       tags: [client, deploy]
 
-- name: Introducir los errores del escenario sorteado
+- name: Aplicar la configuracion final del laboratorio
   hosts: dns
   become: true
   gather_facts: true

@@ -4,5 +4,4 @@
 # ---------------------------------------------------------------------------
 
 # Nota: el fichero de hosts del cliente (client_hosts_file) se define en
-# group_vars/all.yml, no aqui: el rol inject_errors lo necesita desde el
-# servidor DNS, que hace delegate_to sobre el cliente.
+# group_vars/all.yml.

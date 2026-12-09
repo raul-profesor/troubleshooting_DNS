@@ -2,14 +2,6 @@
 // named.conf.options
 //
 // Configuracion general del servidor DNS (BIND9).
-//
-// Este archivo lo genera el rol `bind9` y queda CORRECTO. El rol
-// `inject_errors` es quien introduce despues los errores del escenario.
-//
-// CONTROLADO POR EL ESCENARIO:
-//   - error 2 : se introduce un error de sintaxis aqui (punto y coma).
-//   - error 5 : se desactiva la recursion o se restringe mal la ACL.
-//   - error 7 : BIND9 deja de escuchar en la IP privada.
 // ===========================================================================
 
 // Lista de acceso con los hosts autorizados a hacer consultas recursivas.
@@ -24,9 +16,17 @@ options {
     directory "/var/cache/bind";
 
     // --- Consultas recursivas ------------------------------------------------
-    // Solo los hosts de la ACL "confiables" pueden hacer consultas recursivas.
-    // Es decir: solo pueden pedir la resolucion de nombres que NO son de
+    // El servidor ES recursivo: resuelve tambien los nombres que no son de
     // nuestra zona (www.google.com, por ejemplo).
+    //
+    // Se declara de forma EXPLICITA, y no relying en el valor por defecto de
+    // BIND9, para que el comportamiento del laboratorio no dependa de la
+    // version instalada ni del fichero de sistema.
+    recursion yes;
+
+    // Y solo los hosts de la ACL "confiables" pueden hacer consultas
+    // recursivas. La ACL contiene la subred privada de la VPC (ver
+    // allowed_client_subnet), que es donde vive el cliente del laboratorio.
     allow-recursion { confiables; };
 
     // Las consultas autoritativas (las de nuestra propia zona) si se permiten

@@ -9,7 +9,7 @@
 #   3. No ejecutes `terraform apply`
 #
 # El inventario generado por Terraform tiene el mismo formato, pero con las
-# IPs reales y la terna de errores ya sorteada.
+# IPs reales y los parametros del escenario ya establecidos.
 # ==========================================================
 
 [all:vars]
@@ -31,11 +31,11 @@ web_public_ip=198.51.100.20
 client_private_ip=10.0.0.30
 client_public_ip=198.51.100.30
 
-# --- Security group del servidor DNS (escenario 7) ---
+# --- Security group del servidor DNS ---
 dns_sg_id=sg-0000000000000000a
 dns_sg_udp53_enabled=true
 
-# --- Errores a introducir (los sortea el Makefile) ---
+# --- Parametros del escenario ---
 dns_errors=3,4,5
 
 ansible_user=admin

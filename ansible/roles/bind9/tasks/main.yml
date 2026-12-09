@@ -2,9 +2,6 @@
 # ---------------------------------------------------------------------------
 # Rol bind9: instala y configura el servidor DNS (BIND9).
 #
-# Este rol SIEMPRE deja la configuracion CORRECTA. Es el rol `inject_errors`
-# quien, despues, introduce los errores del escenario sorteado.
-#
 # La configuracion sigue la practica 4.1:
 #   - named.conf.options : ACL de host confiables, recursion restringida,
 #                          cache y escucha en la IP privada.

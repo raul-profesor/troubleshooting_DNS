@@ -65,6 +65,7 @@ BASE_OPTIONS = """acl confiables {
 
 options {
     directory "/var/cache/bind";
+    recursion yes;
     allow-recursion { confiables; };
     allow-query { any; };
     allow-query-cache { confiables; };
@@ -197,14 +198,26 @@ check(x and x[0] == 'www.campeones-ironman.daw.',
 # ===========================================================================
 print('\n### Error 5: recursion desactivada -> reactivar la recursion')
 prepare()
-sh("sed -i 's#allow-recursion { confiables; };#recursion no;#' /tmp/named.conf.options")
+# Se replica el `replace` del rol inject_errors: se eliminan las dos
+# directivas "recursion" y se deja una sola, "recursion no;".
+sh("sed -i '/^[[:space:]]*recursion[[:space:]]\\+yes[[:space:]]*;/d; "
+   "s#allow-recursion { confiables; };#recursion no;#' /tmp/named.conf.options")
 start()
 st = sh(f'dig -p {PORT} @127.0.0.1 www.google.com A 2>&1 | grep -m1 "HEADER"')
 check('SERVFAIL' in st or 'REFUSED' in st,
       'el sintoma aparece (la externa no resuelve)', f'no hay error: {st[:70]}')
-# SOLUCION documentada
-sh("sed -i 's/^[[:space:]]*recursion[[:space:]]\\+no[[:space:]]*;/    recursion yes;/' /tmp/named.conf.options")
+# SOLUCION documentada: restaurar la linea original de la ACL. La plantilla
+# base declara "recursion yes;" y "allow-recursion { confiables; };", asi que
+# la solucion es recuperar la ACL (NO añadir un "recursion yes;" aparte, que
+# dejaría la recursion sin restringir y ademas duplicaria la directiva).
+sh("sed -i 's/^[[:space:]]*recursion[[:space:]]\\+no[[:space:]]*;/    recursion yes;\\n    allow-recursion { confiables; };/' "
+   "/tmp/named.conf.options")
 sh("sed -i 's#allow-recursion { 203.0.113.0/24; };#allow-recursion { 10.0.0.0/16; };#' /tmp/named.conf.options")
+n_directives = sh("grep -cE '^[[:space:]]*recursion[[:space:]]+(yes|no)[[:space:]]*;' "
+                   "/tmp/named.conf.options").strip()
+check(n_directives == '1',
+      'la solucion deja una sola directiva recursion (config valida)',
+      f'quedan {n_directives} directivas recursion')
 start()
 own = dig_short('www.campeones-ironman.daw A')
 check(own and own[0] == '10.0.0.20',

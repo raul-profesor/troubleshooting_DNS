@@ -4,15 +4,18 @@ Laboratorio automatizado de resolución de averías DNS sobre AWS, construido a
 partir del enunciado `troubleshooting_dns.odt`.
 
 **Terraform** crea la infraestructura. **Ansible** configura el software
-correctamente y después **lo rompe** con 3 errores sorteados al azar. El alumno
+correctamente y después **lo rompe** con 2 o 3 errores sorteados al azar. El alumno
 recibe un entorno que *parece* funcionar pero no funciona, y su trabajo es
 diagnosticarlo y corregirlo.
 
 > 📖 **[Guía de resolución para el profesor →](GUIA_RESOLUCION.md)**
-> Solución de cada uno de los 7 errores, orden de diagnóstico y rúbrica.
+> Qué error se introduce exactamente, dónde, y cómo se soluciona. Orden de
+> diagnóstico y rúbrica.
 >
-> 📋 **[Fichas de incidencia para el alumno →](INCIDENCIAS.md)**
-> Síntomas, cheatsheet de comandos y criterios de evaluación. **Sin soluciones.**
+> 📋 **[Enunciado práctico para el alumno →](INCIDENCIAS.md)**
+> Cómo comprobar la web por IP, cómo consultar y cambiar el DNS en el cliente
+> Linux, las fichas de incidencia y los criterios de evaluación.
+> **Sin soluciones.**
 
 ---
 
@@ -24,19 +27,25 @@ Un solo comando despliega tres máquinas y las deja rotas:
 make deploy
 ```
 
-```
-Estación de trabajo                VPC por defecto (10.0.0.0/16)
-  ┌──────────────────┐
-  │ Terraform         │──►  ┌────────────────┐
-  │  (infraestructura)│     │ DNS  (Debian)  │ BIND9 :53
-  └──────────────────┘     └────────┬───────┘
-  ┌──────────────────┐              │  ┌──────────────┐
-  │ Ansible           │──────────────┴─►│ WEB (AL2023) │ nginx :80
-  │  (configura y     │                └──────────────┘
-  │   ROMPE)          │                       ▲
-  └──────────────────┘              ┌────────┴────────┐
-                                     │ CLIENTE (Debian)│
-                                     └─────────────────┘
+```mermaid
+flowchart LR
+    subgraph Workstation["Estación de trabajo"]
+        Terraform["Terraform<br/>(infraestructura)"]
+        Ansible["Ansible<br/>(configura y ROMPE)"]
+    end
+
+    subgraph VPC["VPC por defecto (10.0.0.0/16)"]
+        DNS["DNS<br/>Debian 12<br/>BIND9 :53"]
+        Web["WEB<br/>Amazon Linux 2023<br/>nginx :80"]
+        Client["CLIENTE<br/>Debian 12"]
+    end
+
+    Terraform --> DNS
+    Terraform --> Web
+    Terraform --> Client
+    Ansible --> DNS
+    Ansible --> Web
+    Ansible --> Client
 ```
 
 - **Dominio:** `campeones-ironman.daw` (el de la práctica 4.1)
@@ -45,36 +54,41 @@ Estación de trabajo                VPC por defecto (10.0.0.0/16)
 
 ---
 
-## 2. Los 7 escenarios
+## 2. Los escenarios del laboratorio
 
 Se implementan los escenarios **1, 2, 3, 4, 5, 7 y 8** del enunciado. Se
 excluyen el **6** (TTL/serial/caché), el **9** (DNS recursivo abierto) y el
 **10** (maestro/esclavo).
 
-| # | Error | Qué ve el alumno |
+> **Qué error se introduce en cada despliegue, cómo se diagnostica y cómo se
+> corrige está en [`GUIA_RESOLUCION.md`](GUIA_RESOLUCION.md).**
+> **No entregue ese fichero al alumno.** El alumno recibe únicamente
+> [`INCIDENCIAS.md`](INCIDENCIAS.md), con el enunciado práctico y las fichas
+> de incidencia, sin soluciones.
+
+En cada despliegue se sortean **2 o 3 escenarios** de entre los que pueden
+coexistir sin que uno tape el síntoma de otro.
+
+| Tipo de combinación | Combinaciones | Probabilidad |
 |---|---|---|
-| 1 | La zona directa no se carga | `dig` devuelve SERVFAIL; el fichero de zona tiene otro nombre |
-| 2 | BIND9 no arranca | Error de sintaxis en `named.conf.options` |
-| 3 | La web apunta a otra máquina | El registro A contiene la IP del servidor DNS |
-| 4 | La resolución inversa no funciona | El PTR está roto (octetos, punto final o nombre) |
-| 5 | No resuelve Internet | `recursion no;` o ACL que excluye al cliente |
-| 7 | No responde desde el cliente | `listen-on` sólo en loopback **y** el SG sin puerto 53 |
-| 8 | El navegador muestra otra web | Entrada obsoleta en el `hosts` del cliente |
+| **3 errores** (terna) | 5 | 36 % |
+| **2 errores** (par) | 9 | 64 % |
 
-### Los 3 errores se sortean en cada despliegue
+Lo normal es que el alumno reciba **2 errores**; una de cada tres veces, **3**.
+El enunciado (`INCIDENCIAS.md`) no dice cuántos son: el alumno lo descubre al
+diagnosticar.
 
-De las **35** ternas posibles sobre 7 errores, solo **5** son pedagógicamente
-resolubles: los errores se enmascaran entre sí (el 2 tapa a todos; el 1 y el 7
-tapan al 3, 4 y 5). Sortear de forma uniforme sobre las 35 daría un ejercicio
-imposible el **85,7 %** de las veces.
+La tabla de compatibilidad completa y la frecuencia con la que sale cada
+escenario están documentadas en la guía de resolución.
 
-Por eso el sorteo se hace **sobre la tabla de compatibilidad**:
+Para ver qué se ha introducido en el despliegue actual:
 
-```
-(1, 7, 8)   (3, 4, 5)   (3, 4, 8)   (3, 5, 8)   (4, 5, 8)
+```bash
+make solution           # uso exclusivo del profesor
 ```
 
-La tabla vive en `scripts/select_errors.sh` y `make check` la valida.
+La tabla de compatibilidad vive en `scripts/select_errors.sh` y `make check` la
+valida.
 
 ---
 
@@ -116,7 +130,7 @@ Credenciales de AWS en `~/.aws/credentials` o por variables de entorno
 
 ```bash
 make help              # Lista los objetivos disponibles
-make deploy            # Sortea 3 errores, crea la infra y la deja rota
+make deploy            # Sortea 2 o 3 errores, crea la infra y la deja rota
 make output            # IPs, dominio y errores introducidos
 make errors            # Combinaciones válidas y la actual
 make test              # Verifica los 7 errores contra un BIND9 real (Docker)
@@ -128,10 +142,11 @@ make check             # Valida todo SIN tocar AWS
 ### Forzar una combinación concreta
 
 ```bash
-make deploy ERRORS=3,4,5
+make deploy ERRORS=3,4,5    # una terna
+make deploy ERRORS=3,4       # un par
 ```
 
-Si la terna es inválida, el despliegue **se detiene** explicando el
+Si la combinación es inválida, el despliegue **se detiene** explicando el
 enmascaramiento. El error 2 solo puede desplegarse en solitario:
 
 ```bash
@@ -141,8 +156,11 @@ make deploy ERRORS=2
 ### Ver la combinación actual
 
 ```bash
-cat .dns_errors          # p. ej. "3,4,5"
+make solution           # uso exclusivo del profesor
 ```
+
+> `make output` (el comando que ve el alumno) **no** muestra los errores
+> introducidos: los filtra de la salida de Terraform.
 
 ---
 
@@ -164,6 +182,48 @@ IRONMAN** (por número de títulos), con fotos de Wikimedia Commons.
   sustituirles por la foto de otro.
 
 Datos: [Wikipedia](https://en.wikipedia.org/wiki/Ironman_World_Championship).
+
+### De dónde sale la web: GitHub
+
+La aplicación **no se copia desde este checkout**: el servidor web la **clona de
+su propio repositorio de GitHub**, como pide el enunciado de la práctica 4.1
+("copiar la aplicación al servidor desde un repositorio de GitHub").
+
+```mermaid
+flowchart TD
+    GitHub["GitHub<br/>raul-profesor/Ironman_web_troubleshooting_DNS"]
+    Clone["/opt/ironman-app<br/>clon en el servidor web"]
+    Nginx["/var/www/ironman<br/>lo que sirve nginx"]
+
+    GitHub -->|"git clone<br/>rama main, HTTPS, sin credenciales"| Clone
+    Clone -->|"copia de Ansible<br/>normaliza propietario y permisos"| Nginx
+```
+
+El flujo del despliegue es:
+
+1. El rol `common` instala `git` en las tres máquinas.
+2. El rol `webapp` clona el repositorio en `/opt/ironman-app` con
+   `ansible.builtin.git` (idempotente: si ya existe, sincroniza con el remoto).
+3. El contenido del clon se copia a `/var/www/ironman`, que es el `root` del
+   virtual host de nginx.
+
+El clon se **conserva** en el servidor: permite comprobar qué commit se ha
+desplegado.
+
+```bash
+# En el servidor web: qué versión está sirviendo
+git -C /opt/ironman-app log -1 --oneline
+```
+
+Para actualizar la web tras un cambio: editar `app/` en este proyecto, subirlo
+al repositorio de GitHub y volver a ejecutar `make configure` (o `make deploy`).
+
+```bash
+# Publicar los cambios de la app
+rsync -a --delete app/ /ruta/a/clon/Ironman_web_troubleshooting_DNS/
+git -C /ruta/a/clon/Ironman_web_troubleshooting_DNS commit -am "..." && \
+  git -C /ruta/a/clon/Ironman_web_troubleshooting_DNS push
+```
 
 ---
 
@@ -199,7 +259,7 @@ automatizacion.P4.1/
 │       ├── client_linux/             # el cliente de consultas
 │       └── inject_errors/            # ROMPE la instalación (aquí está el catálogo)
 │
-├── app/                              # la web (se copia al servidor web)
+├── app/                              # la web (fuente local; se despliega desde GitHub)
 │   ├── index.html
 │   ├── css/style.css
 │   ├── js/{data.js,app.js}
@@ -212,7 +272,7 @@ automatizacion.P4.1/
 │   └── verify_error4_modes.sh        # los 3 modos del error 4
 │
 ├── GUIA_RESOLUCION.md                # SOLUCIONES — solo profesor
-├── INCIDENCIAS.md                    # fichas de incidencia — para el alumno
+├── INCIDENCIAS.md                    # enunciado practico — para el alumno
 └── docs/superpowers/                 # especificación y plan de diseño
 ```
 
@@ -236,15 +296,19 @@ terna de errores sorteada. No hay que mantener IPs a mano.
 
 **Ansible** (`make configure`):
 
-- `common`: preparación base en las tres máquinas.
+- `common`: preparación base en las tres máquinas (incluye `git`, necesario
+  para clonar la aplicación).
 - `bind9`: instala BIND9 y despliega la configuración **correcta**
   (`named.conf.options`, `named.conf.local` y las dos zonas), validándola con
-  `named-checkconf` y `named-checkzone`.
-- `webapp`: copia la web de IRONMAN, despliega el virtual host de nginx y
-  comprueba que responde 200.
+  `named-checkconf` y `named-checkzone`. La configuración declara
+  `recursion yes;` de forma explícita, con la recursión restringida a la
+  subred del laboratorio mediante la ACL `confiables`.
+- `webapp`: **clona la web de IRONMAN desde GitHub**, la copia a
+  `/var/www/ironman`, despliega el virtual host de nginx y comprueba que
+  responde 200.
 - `client_linux`: instala las herramientas de diagnóstico y configura el
   resolver del cliente.
-- `inject_errors`: **introduce los 3 errores** y **verifica** cada uno con un
+- `inject_errors`: **introduce los errores sorteados** y **verifica** cada uno con un
   `assert`. Si la verificación falla, el despliegue se detiene.
 
 ---
@@ -258,8 +322,8 @@ curl -sS -o /dev/null -w "%{http_code}\n" http://IP_PUBLICA_WEB/
 # El servidor DNS responde (o no)
 dig @IP_PRIVADA_DNS www.campeones-ironman.daw A
 
-# Los errores introducidos
-cat .dns_errors
+# Los errores introducidos (solo el profesor)
+make solution
 ```
 
 `make check` valida **sin tocar AWS**: `terraform fmt -check`, `terraform

@@ -6,6 +6,9 @@
 # La app es ESTATICA (HTML + CSS + JS, sin backend ni Docker) a proposito:
 # el unico servicio que puede fallar es nginx, de modo que cuando el alumno
 # ve que la web no carga, el problema es DNS o nginx, nunca "el runtime".
+#
+# Se obtiene de su repositorio de GitHub, no del checkout local del
+# workstation (ver el bloque de clonado mas abajo).
 # ---------------------------------------------------------------------------
 
 - name: Instalar nginx
@@ -13,6 +16,47 @@
     name: "{{ nginx_package }}"
     state: present
   become: true
+
+# ---------------------------------------------------------------------------
+# La aplicacion se obtiene de su repositorio de GitHub, NO del checkout local
+# del workstation: es lo que pide el enunciado de la practica 4.1 ("copiar la
+# aplicacion al servidor desde un repositorio de GitHub").
+#
+# El repositorio es publico, asi que el clon va por HTTPS sin credenciales.
+#
+# El modulo git es idempotente: si el clon ya existe, sincroniza con el
+# remoto (git pull) en lugar de fallar. Asi, tras un push al repositorio, un
+# simple "make configure" despliega la version nueva.
+# ---------------------------------------------------------------------------
+- name: Clonar el repositorio de la aplicacion
+  ansible.builtin.git:
+    repo: "{{ app_git_repo }}"
+    dest: "{{ app_git_clone_dir }}"
+    version: "{{ app_git_branch }}"
+    force: true
+  become: true
+  register: app_git_clone
+
+- name: Mostrar el commit desplegado
+  ansible.builtin.debug:
+    msg: >-
+      Aplicacion desplegada desde {{ app_git_repo }}
+      (rama {{ app_git_branch }}, commit {{ app_git_clone.after | default('desconocido') | truncate(7, true, '') }})
+
+- name: Comprobar que el repositorio contiene la aplicacion
+  ansible.builtin.stat:
+    path: "{{ app_git_clone_dir }}/index.html"
+  become: true
+  register: app_index
+
+- name: Verificar el contenido del repositorio
+  ansible.builtin.assert:
+    that:
+      - app_index.stat.exists
+    fail_msg: >-
+      El repositorio {{ app_git_repo }} no contiene index.html.
+      Revisa el contenido del repositorio y la rama {{ app_git_branch }}.
+    success_msg: "El repositorio contiene la aplicacion (index.html)."
 
 - name: Crear el directorio de la aplicacion
   ansible.builtin.file:
@@ -23,14 +67,30 @@
     mode: "{{ app_dir_mode }}"
   become: true
 
+# El clon de git trae el propietario y los permisos por defecto del repositorio
+# (el usuario que clona). El modulo copy los normaliza a los valores del
+# laboratorio (root:root, 0644/0755), que es lo que espera nginx.
+#
+# remote_src: true es IMPRESCINDIBLE: sin el, 'copy' busca el origen en el
+# CONTROLADOR (este PC), donde /opt/ironman-app no existe, y falla.
 - name: Copiar la web de Ironman al servidor
   ansible.builtin.copy:
-    src: "{{ app_source_dir }}/"
+    src: "{{ app_git_clone_dir }}/"
     dest: "{{ app_root }}/"
+    remote_src: true
     owner: "{{ app_user }}"
     group: "{{ app_group }}"
     mode: "{{ app_file_mode }}"
     directory_mode: "{{ app_dir_mode }}"
+  become: true
+
+# El directorio .git del clon no debe servirse por HTTP: no aporta nada al
+# alumno y expone el historial del repositorio. Se borra de la copia (el clon
+# de /opt/ironman-app se conserva intacto, para poder consultar el commit).
+- name: No servir el directorio .git
+  ansible.builtin.file:
+    path: "{{ app_root }}/.git"
+    state: absent
   become: true
 
 - name: Desplegar el virtual host de nginx

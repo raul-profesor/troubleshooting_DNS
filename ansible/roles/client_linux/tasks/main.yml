@@ -10,10 +10,6 @@
 # ---------------------------------------------------------------------------
 
 - name: Configurar el servidor DNS del laboratorio como resolver principal
-  # Se hace ANTES de instalar nada: en un despliegue anterior el cliente ya
-  # tiene este /etc/resolv.conf, y si el error 1 esta activo el servidor del
-  # laboratorio no resuelve Internet. Con el resolver mal configurado, apt no
-  # puede ni actualizar la cache ni descargar los paquetes.
   ansible.builtin.template:
     src: resolved.conf.j2
     dest: /etc/resolv.conf
