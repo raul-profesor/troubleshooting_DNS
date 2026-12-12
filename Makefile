@@ -26,13 +26,13 @@ TFVARS      := $(TF_DIR)/environments/dns-lab.tfvars
 SCRIPT      := ./scripts/select_errors.sh
 SCRIPT_DIR  := scripts
 
-# Log del ultimo despliegue de Ansible. 'configure' NO muestra el output
-# del despliegue (el alumno no debe ver nada); se guarda aqui para poder
-# consultarlo con 'make output'.
-ANSIBLE_LOG := .ansible-deploy.log
-
-# Log del ultimo despliegue de Terraform. Su salida tampoco se muestra.
+# Log del despliegue de Terraform. Su salida no se muestra en crudo (contiene
+# IPs, dominios e identificadores del laboratorio): se filtra al mostrarse.
 TF_LOG := .terraform-deploy.log
+
+# Log del despliegue de Ansible. Su salida SI se muestra en pantalla (para
+# seguir el progreso); con "tee" queda ademas guardada aqui.
+ANSIBLE_LOG := .ansible-deploy.log
 
 # --- Colores ---------------------------------------------------------------
 BLUE  := \033[0;34m
@@ -137,6 +137,11 @@ apply: ## Crea la infraestructura con Terraform (3 EC2, SG, claves)
 		tail -n 30 $(TF_LOG); \
 		echo "$(RED)Log completo: $(TF_LOG)$(NC)"; \
 		exit $$rc; }
+	@# El progreso de Terraform SI se muestra, pero filtrando las lineas que
+	@# contienen datos del laboratorio (IPs, dominios, identificadores). Asi se
+	@# ve que recursos se crean sin filtrar informacion.
+	@grep -vE '([0-9]{1,3}\.){3}[0-9]{1,3}|ironman|\.daw|in-addr\.arpa|sg-[0-9a-f]+|ami-[0-9a-f]+|vpc-|subnet-|i-[0-9a-f]{8,}' \
+		$(TF_LOG) | sed -e 's/^/  /' || true
 	@chmod 600 $(TF_DIR)/.ssh/*.pem 2>/dev/null || true
 
 .PHONY: configure
@@ -157,18 +162,11 @@ configure: ## Instala y configura el software del laboratorio
 	@test -f $(INVENTORY) || { \
 		echo "$(RED)ERROR: no existe $(INVENTORY). Ejecuta 'make apply' primero.$(NC)"; \
 		exit 1; }
-	@# El output del despliegue NO se muestra: se guarda en $(ANSIBLE_LOG) para
-	@# poder consultarlo con 'make output'. Si el despliegue falla, se muestra
-	@# solo el error y el final del log, que es lo que hace falta para
-	@# diagnosticar; el log completo sigue en $(ANSIBLE_LOG).
+	@# El progreso de Ansible SI se muestra (con "tee" queda ademas en el log,
+	@# consultable con 'make output').
 	@ANSIBLE_HOST_KEY_CHECKING=False ANSIBLE_ROLES_PATH=$(ANSIBLE_DIR)/roles \
-		ansible-playbook -i $(INVENTORY) $(PLAYBOOK) > $(ANSIBLE_LOG) 2>&1 || { \
-		rc=$$?; \
-		echo "$(RED)ERROR: el despliegue ha fallado ($$rc).$(NC)"; \
-		tail -n 30 $(ANSIBLE_LOG); \
-		echo "$(RED)Log completo: $(ANSIBLE_LOG)$(NC)"; \
-		exit $$rc; }
-	@printf '%b\n' "$(GREEN)Despliegue completado. Consulta el detalle con 'make output'.$(NC)"
+		ansible-playbook -i $(INVENTORY) $(PLAYBOOK) 2>&1 | tee $(ANSIBLE_LOG); \
+	exit $${PIPESTATUS[0]}
 
 # El inventario lo genera Terraform durante 'apply', con la combinacion de
 # errores que habia en ese momento. Si despues se fuerza otra combinacion
@@ -204,13 +202,6 @@ output: ## Muestra las IPs y el dominio del laboratorio
 		printf '%b\n' "$(BLUE)La web (accesible por IP, no depende de DNS):$(NC)"; \
 		printf '%b\n' "  http://$$WEB_IP/"; \
 	fi
-	@if [ -f $(ANSIBLE_LOG) ]; then \
-		printf '%b\n' ""; \
-		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
-		printf '%b\n' "  Log del ultimo despliegue (Ansible)"; \
-		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
-		cat $(ANSIBLE_LOG); \
-	fi
 	@if [ -f $(TF_LOG) ]; then \
 		printf '%b\n' ""; \
 		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
@@ -227,6 +218,8 @@ destroy: ## Destruye la infraestructura del laboratorio
 	@printf '%b\n' "$(RED)Destruyendo la infraestructura...$(NC)"
 	@terraform -chdir=$(TF_DIR) init -input=false > $(TF_LOG) 2>&1
 	@terraform -chdir=$(TF_DIR) destroy -var-file="$(abspath $(TFVARS))" -auto-approve >> $(TF_LOG) 2>&1
+	@grep -vE '([0-9]{1,3}\.){3}[0-9]{1,3}|ironman|\.daw|in-addr\.arpa|sg-[0-9a-f]+|ami-[0-9a-f]+|vpc-|subnet-|i-[0-9a-f]{8,}' \
+		$(TF_LOG) | sed -e 's/^/  /' || true
 	@# 'terraform destroy' NO borra el fichero de estado: lo deja vacio. Si se
 	@# deja ahi, 'make clean' lo interpreta como "laboratorio aun desplegado" y
 	@# aborta, obligando a 'make clean-force'. Se elimina aqui, que es el punto
