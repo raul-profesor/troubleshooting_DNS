@@ -79,6 +79,10 @@
 # tocarlo ("file already exists"). En un despliegue posterior sobre la misma
 # maquina los ficheros conservarian los permisos del clon de git (0664) en
 # lugar de los 0644 que necesita nginx.
+#
+# "diff: false" evita que se muestre el diff de cada fichero del arbol: el
+# contenido de la web no aporta nada al que despliega y solo tapa el resto
+# del log. La tarea sigue apareciendo como "changed".
 - name: Copiar la web de Ironman al servidor
   ansible.builtin.copy:
     src: "{{ app_git_clone_dir }}/"
@@ -90,6 +94,7 @@
     directory_mode: "{{ app_dir_mode }}"
     force: true
   become: true
+  diff: false
 
 - name: Desplegar el virtual host de nginx
   ansible.builtin.template:
@@ -120,12 +125,17 @@
 # se deja que Ansible lo deduzca del estado del path.
 #
 # El "mode" de la tarea recursiva se aplica a TODO el arbol, ficheros y
-# directorios. Por eso los ficheros se corrigen DESPUES, con el "copy" de
-# abajo, que vuelve a poner 0644.
+# directorios (el modulo "file" no distingue). Por eso los ficheros se
+# corrigen DESPUES, con el "find" + "file" de abajo, que les fija 0644.
 #
 # Sin esta correccion nginx devolvia 403: encuentra el fichero pero no
 # puede leerlo, porque los permisos que traia el clon de git (0664) no le
 # dan permiso de acceso.
+#
+# "diff: false" evita que se muestre el diff de propietario, grupo y modo de
+# CADA entrada del arbol, que es puramente ruido: el despliegue queda en
+# "changed" y ya esta. El detalle de los permisos se comprueba despues, con
+# el "stat" + "assert" de "Verificar los permisos de la web".
 # ---------------------------------------------------------------------------
 - name: Asignar propietario, grupo y permisos de la web
   ansible.builtin.file:
@@ -136,33 +146,54 @@
     mode: "{{ app_dir_mode }}"
     recurse: true
   become: true
-
-# El "copy" es idempotente respecto al CONTENIDO: si el repositorio no ha
-# cambiado, los ficheros conservan su contenido y solo se les reaplican el
-# propietario, el grupo y el modo (0644), que es lo que necesita nginx.
-- name: Normalizar los permisos de los ficheros de la web
-  ansible.builtin.copy:
-    src: "{{ app_git_clone_dir }}/"
-    dest: "{{ app_root }}/"
-    remote_src: true
-    owner: "{{ app_user }}"
-    group: "{{ app_group }}"
-    mode: "{{ app_file_mode }}"
-    directory_mode: "{{ app_dir_mode }}"
-    force: true
-  become: true
+  diff: false
 
 # El directorio .git del clon no debe servirse por HTTP: no aporta nada al
 # alumno y expone el historial del repositorio. Se borra de la copia (el clon
 # de /opt/ironman-app se conserva intacto, para poder consultar el commit).
 #
-# Va DESPUES del "copy" con force: true, porque ese "copy" vuelve a traer
-# el directorio .git desde el clon.
+# Va DESPUES del "copy", porque el "copy" es el que trae el directorio .git
+# desde el clon, y ANTES de normalizar los permisos de los ficheros, para
+# que el "find" de abajo no recorra el historial del repositorio.
 - name: No servir el directorio .git
   ansible.builtin.file:
     path: "{{ app_root }}/.git"
     state: absent
   become: true
+  diff: false
+
+# El "copy" es idempotente respecto al CONTENIDO: si el repositorio no ha
+# cambiado, los ficheros conservan su contenido y NO se les reaplican el
+# propietario, el grupo ni el modo (sale con "file already exists"). Por eso
+# el "copy" de arriba NO es suficiente para los permisos y hace falta este
+# paso: recorrer todo el arbol y fijar 0644 en los ficheros.
+#
+# Se usa "find" + "file" en vez de un segundo "copy" porque el "copy" volveria
+# a recorrer y comparar todo el arbol, generando un diff por cada fichero.
+# El "loop_control.label" deja la linea como "=> (item=index.html)" en lugar
+# de volcar el diccionario completo de cada entrada.
+- name: Normalizar los permisos de los ficheros de la web
+  ansible.builtin.find:
+    paths: "{{ app_root }}"
+    file_type: file
+    recurse: true
+    hidden: true
+  become: true
+  register: web_files
+
+# La tarea recursiva de arriba aplica el MISMO modo a ficheros y directorios
+# (el modulo "file" no distingue), asi que los ficheros quedan en 0755 y
+# hay que fijarlos en 0644. Los directorios ya estan en 0755, que es lo que
+# necesitan para poder ser atravesados.
+- name: Aplicar permisos 644 a los ficheros de la web
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    mode: "{{ app_file_mode }}"
+  become: true
+  loop: "{{ web_files.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  diff: false
 
 - name: Validar la sintaxis de nginx
   ansible.builtin.command:
