@@ -3,14 +3,6 @@
 # Rol inject_errors: aplica la configuracion final del laboratorio.
 # ---------------------------------------------------------------------------
 
-- name: Preparar el escenario del laboratorio
-  ansible.builtin.debug:
-    msg:
-      - "Laboratorio de troubleshooting DNS"
-      - "Servidor DNS: {{ groups['dns'][0] }} ({{ dns_private_ip }})"
-      - "Servidor web: {{ groups['web'][0] }} ({{ web_private_ip }})"
-      - "Cliente:      {{ groups['client'][0] }} ({{ client_private_ip }})"
-
 # ---------------------------------------------------------------------------
 # Comprobacion previa: la configuracion recibida debe ser valida.
 # ---------------------------------------------------------------------------
@@ -431,10 +423,6 @@
       Ajuste del escenario aplicado.
   when: "'7' in dns_errors_list"
 
-- name: Comprobar la conectividad del laboratorio
-  ansible.builtin.debug:
-    msg: "Comprobacion de conectividad del laboratorio completada."
-
 - name: Aplicar ajuste del escenario
   no_log: true
   ansible.builtin.lineinfile:
@@ -478,20 +466,3 @@
   changed_when: false
   delegate_to: "{{ groups['client'][0] }}"
   when: "'8' in dns_errors_list"
-
-- name: Comprobar el estado del cliente
-  ansible.builtin.debug:
-    msg: "Comprobacion del cliente completada."
-
-# ===========================================================================
-# Resumen final
-# ===========================================================================
-- name: Resumen del despliegue
-  ansible.builtin.debug:
-    msg:
-      - "=========================================================="
-      - " LABORATORIO DE TROUBLESHOOTING DNS DESPLEGADO"
-      - "=========================================================="
-      - " El alumno recibe SOLO la ficha de incidencia (INCIDENCIAS.md),"
-      - " nunca la solucion (GUIA_RESOLUCION.md)."
-      - "=========================================================="

@@ -131,13 +131,17 @@ Credenciales de AWS en `~/.aws/credentials` o por variables de entorno
 ```bash
 make help              # Lista los objetivos disponibles
 make deploy            # Sortea 2 o 3 errores, crea la infra y la deja rota
-make output            # IPs, dominio y errores introducidos
+make output            # IPs, dominio, errores introducidos y log del despliegue
 make errors            # Combinaciones válidas y la actual
 make test              # Verifica los 7 errores contra un BIND9 real (Docker)
 make destroy           # Destruye la infraestructura
 make clean             # Borra los ficheros locales (no toca AWS)
 make check             # Valida todo SIN tocar AWS
 ```
+
+> `make deploy` no muestra las IPs ni el dominio, ni el detalle de las tareas
+> de Ansible. Toda esa información se consulta de forma explícita con
+> `make output`, que muestra también el log del último despliegue.
 
 ### Forzar una combinación concreta
 

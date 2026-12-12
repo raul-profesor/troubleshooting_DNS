@@ -46,11 +46,3 @@
   changed_when: false
   failed_when: false
   no_log: true
-
-- name: Mostrar el resultado de la resolucion desde el cliente
-  ansible.builtin.debug:
-    msg: >-
-      El cliente resuelve el servidor web a
-      {{ client_resolve.stdout | default('sin respuesta')
-      | trim | default('sin respuesta', true) }}
-      (servidor DNS: {{ client_resolver }})

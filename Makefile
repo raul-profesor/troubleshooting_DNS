@@ -26,6 +26,11 @@ TFVARS      := $(TF_DIR)/environments/dns-lab.tfvars
 SCRIPT      := ./scripts/select_errors.sh
 SCRIPT_DIR  := scripts
 
+# Log del ultimo despliegue de Ansible. 'configure' NO muestra el output
+# del despliegue (el alumno no debe ver nada); se guarda aqui para poder
+# consultarlo con 'make output'.
+ANSIBLE_LOG := .ansible-deploy.log
+
 # --- Colores ---------------------------------------------------------------
 BLUE  := \033[0;34m
 GREEN := \033[0;32m
@@ -107,7 +112,8 @@ endef
 deploy: apply configure ## Despliegue completo del laboratorio
 	@printf '%b\n' ""
 	@printf '%b\n' "$(GREEN)✓ Laboratorio desplegado.$(NC)"
-	@$(MAKE) --no-print-directory output
+	@# No se muestran las IPs ni el dominio: esa informacion solo se consulta
+	@# de forma explicita con 'make output'.
 
 # Si el escenario 7 esta activo, el SG del DNS se crea SIN las reglas de
 # ingress para el puerto 53 (lo controla Terraform con esta variable).
@@ -143,8 +149,18 @@ configure: ## Instala y configura el software del laboratorio
 	@test -f $(INVENTORY) || { \
 		echo "$(RED)ERROR: no existe $(INVENTORY). Ejecuta 'make apply' primero.$(NC)"; \
 		exit 1; }
-	ANSIBLE_HOST_KEY_CHECKING=False ANSIBLE_ROLES_PATH=$(ANSIBLE_DIR)/roles \
-		ansible-playbook -i $(INVENTORY) $(PLAYBOOK)
+	@# El output del despliegue NO se muestra: se guarda en $(ANSIBLE_LOG) para
+	@# poder consultarlo con 'make output'. Si el despliegue falla, se muestra
+	@# solo el error y el final del log, que es lo que hace falta para
+	@# diagnosticar; el log completo sigue en $(ANSIBLE_LOG).
+	@ANSIBLE_HOST_KEY_CHECKING=False ANSIBLE_ROLES_PATH=$(ANSIBLE_DIR)/roles \
+		ansible-playbook -i $(INVENTORY) $(PLAYBOOK) > $(ANSIBLE_LOG) 2>&1 || { \
+		rc=$$?; \
+		echo "$(RED)ERROR: el despliegue ha fallado ($$rc).$(NC)"; \
+		tail -n 30 $(ANSIBLE_LOG); \
+		echo "$(RED)Log completo: $(ANSIBLE_LOG)$(NC)"; \
+		exit $$rc; }
+	@printf '%b\n' "$(GREEN)Despliegue completado. Consulta el detalle con 'make output'.$(NC)"
 
 # El inventario lo genera Terraform durante 'apply', con la combinacion de
 # errores que habia en ese momento. Si despues se fuerza otra combinacion
@@ -180,6 +196,13 @@ output: ## Muestra las IPs y el dominio del laboratorio
 		printf '%b\n' "$(BLUE)La web (accesible por IP, no depende de DNS):$(NC)"; \
 		printf '%b\n' "  http://$$WEB_IP/"; \
 	fi
+	@if [ -f $(ANSIBLE_LOG) ]; then \
+		printf '%b\n' ""; \
+		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
+		printf '%b\n' "  Log del ultimo despliegue (Ansible)"; \
+		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
+		cat $(ANSIBLE_LOG); \
+	fi
 
 # ===========================================================================
 # Limpieza
@@ -194,7 +217,7 @@ destroy: ## Destruye la infraestructura del laboratorio
 	@# aborta, obligando a 'make clean-force'. Se elimina aqui, que es el punto
 	@# donde sabemos con certeza que ya no queda ningun recurso vivo.
 	@rm -f $(TF_DIR)/terraform.tfstate $(TF_DIR)/terraform.tfstate.*
-	@rm -f $(ERR_FILE)
+	@rm -f $(ERR_FILE) $(ANSIBLE_LOG)
 	@printf '%b\n' "$(GREEN)Infraestructura destruida.$(NC)"
 
 .PHONY: clean
@@ -207,14 +230,14 @@ clean: ## Borra los ficheros locales generados (no toca AWS)
 	fi
 	rm -rf $(TF_DIR)/.terraform $(TF_DIR)/.ssh
 	rm -f $(TF_DIR)/*.tfstate $(TF_DIR)/*.tfstate.* $(TF_DIR)/crash.log
-	rm -f $(INVENTORY) $(ERR_FILE)
+	rm -f $(INVENTORY) $(ERR_FILE) $(ANSIBLE_LOG)
 	@printf '%b\n' "$(GREEN)Ficheros locales borrados.$(NC)"
 
 .PHONY: clean-force
 clean-force: ## Borra los ficheros locales aunque haya estado de Terraform (puede dejar recursos huerfanos en AWS)
 	rm -rf $(TF_DIR)/.terraform $(TF_DIR)/.ssh
 	rm -f $(TF_DIR)/*.tfstate $(TF_DIR)/*.tfstate.* $(TF_DIR)/crash.log
-	rm -f $(INVENTORY) $(ERR_FILE)
+	rm -f $(INVENTORY) $(ERR_FILE) $(ANSIBLE_LOG)
 	@printf '%b\n' "$(RED)Ficheros locales borrados. Si el laboratorio estaba desplegado, sus recursos siguen en AWS: eliminalos con 'make destroy'.$(NC)"
 
 # ===========================================================================
