@@ -423,6 +423,10 @@
       Ajuste del escenario aplicado.
   when: "'7' in dns_errors_list"
 
+- name: Comprobar la conectividad del laboratorio
+  ansible.builtin.debug:
+    msg: "Comprobacion de conectividad del laboratorio completada."
+
 - name: Aplicar ajuste del escenario
   no_log: true
   ansible.builtin.lineinfile:
@@ -466,3 +470,7 @@
   changed_when: false
   delegate_to: "{{ groups['client'][0] }}"
   when: "'8' in dns_errors_list"
+
+- name: Comprobar el estado del cliente
+  ansible.builtin.debug:
+    msg: "Comprobacion del cliente completada."

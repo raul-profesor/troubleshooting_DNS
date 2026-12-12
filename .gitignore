@@ -14,8 +14,6 @@ ansible/*.retry
 
 # --- Estado local del despliegue ---
 .dns_errors
-.ansible-deploy.log
-.terraform-deploy.log
 
 # --- Documentación ---
 docs/

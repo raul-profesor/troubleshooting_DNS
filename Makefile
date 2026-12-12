@@ -26,14 +26,6 @@ TFVARS      := $(TF_DIR)/environments/dns-lab.tfvars
 SCRIPT      := ./scripts/select_errors.sh
 SCRIPT_DIR  := scripts
 
-# Log del despliegue de Terraform. Su salida no se muestra en crudo (contiene
-# IPs, dominios e identificadores del laboratorio): se filtra al mostrarse.
-TF_LOG := .terraform-deploy.log
-
-# Log del despliegue de Ansible. Su salida SI se muestra en pantalla (para
-# seguir el progreso); con "tee" queda ademas guardada aqui.
-ANSIBLE_LOG := .ansible-deploy.log
-
 # --- Colores ---------------------------------------------------------------
 BLUE  := \033[0;34m
 GREEN := \033[0;32m
@@ -115,8 +107,8 @@ endef
 deploy: apply configure ## Despliegue completo del laboratorio
 	@printf '%b\n' ""
 	@printf '%b\n' "$(GREEN)✓ Laboratorio desplegado.$(NC)"
-	@# No se muestran las IPs ni el dominio: esa informacion solo se consulta
-	@# de forma explicita con 'make output'.
+	@# No se llama a 'output': el bloque con las IPs y el dominio no debe
+	@# mostrarse al terminar el despliegue. Se consulta con 'make output'.
 
 # Si el escenario 7 esta activo, el SG del DNS se crea SIN las reglas de
 # ingress para el puerto 53 (lo controla Terraform con esta variable).
@@ -130,18 +122,8 @@ apply: ## Crea la infraestructura con Terraform (3 EC2, SG, claves)
 		export TF_VAR_dns_sg_udp53_enabled=true; \
 	fi; \
 	export TF_VAR_dns_errors=$$(cat $(ERR_FILE)); \
-	terraform -chdir=$(TF_DIR) init -input=false > $(TF_LOG) 2>&1 && \
-	terraform -chdir=$(TF_DIR) apply -var-file="$(abspath $(TFVARS))" -input=false -auto-approve >> $(TF_LOG) 2>&1 || { \
-		rc=$$?; \
-		echo "$(RED)ERROR: la creacion de la infraestructura ha fallado ($$rc).$(NC)"; \
-		tail -n 30 $(TF_LOG); \
-		echo "$(RED)Log completo: $(TF_LOG)$(NC)"; \
-		exit $$rc; }
-	@# El progreso de Terraform SI se muestra, pero filtrando las lineas que
-	@# contienen datos del laboratorio (IPs, dominios, identificadores). Asi se
-	@# ve que recursos se crean sin filtrar informacion.
-	@grep -vE '([0-9]{1,3}\.){3}[0-9]{1,3}|ironman|\.daw|in-addr\.arpa|sg-[0-9a-f]+|ami-[0-9a-f]+|vpc-|subnet-|i-[0-9a-f]{8,}' \
-		$(TF_LOG) | sed -e 's/^/  /' || true
+	terraform -chdir=$(TF_DIR) init -input=false && \
+	terraform -chdir=$(TF_DIR) apply -var-file="$(abspath $(TFVARS))" -input=false -auto-approve
 	@chmod 600 $(TF_DIR)/.ssh/*.pem 2>/dev/null || true
 
 .PHONY: configure
@@ -162,11 +144,8 @@ configure: ## Instala y configura el software del laboratorio
 	@test -f $(INVENTORY) || { \
 		echo "$(RED)ERROR: no existe $(INVENTORY). Ejecuta 'make apply' primero.$(NC)"; \
 		exit 1; }
-	@# El progreso de Ansible SI se muestra (con "tee" queda ademas en el log,
-	@# consultable con 'make output').
-	@ANSIBLE_HOST_KEY_CHECKING=False ANSIBLE_ROLES_PATH=$(ANSIBLE_DIR)/roles \
-		ansible-playbook -i $(INVENTORY) $(PLAYBOOK) 2>&1 | tee $(ANSIBLE_LOG); \
-	exit $${PIPESTATUS[0]}
+	ANSIBLE_HOST_KEY_CHECKING=False ANSIBLE_ROLES_PATH=$(ANSIBLE_DIR)/roles \
+		ansible-playbook -i $(INVENTORY) $(PLAYBOOK)
 
 # El inventario lo genera Terraform durante 'apply', con la combinacion de
 # errores que habia en ese momento. Si despues se fuerza otra combinacion
@@ -202,13 +181,6 @@ output: ## Muestra las IPs y el dominio del laboratorio
 		printf '%b\n' "$(BLUE)La web (accesible por IP, no depende de DNS):$(NC)"; \
 		printf '%b\n' "  http://$$WEB_IP/"; \
 	fi
-	@if [ -f $(TF_LOG) ]; then \
-		printf '%b\n' ""; \
-		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
-		printf '%b\n' "  Log del ultimo despliegue (Terraform)"; \
-		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
-		cat $(TF_LOG); \
-	fi
 
 # ===========================================================================
 # Limpieza
@@ -216,16 +188,14 @@ output: ## Muestra las IPs y el dominio del laboratorio
 .PHONY: destroy
 destroy: ## Destruye la infraestructura del laboratorio
 	@printf '%b\n' "$(RED)Destruyendo la infraestructura...$(NC)"
-	@terraform -chdir=$(TF_DIR) init -input=false > $(TF_LOG) 2>&1
-	@terraform -chdir=$(TF_DIR) destroy -var-file="$(abspath $(TFVARS))" -auto-approve >> $(TF_LOG) 2>&1
-	@grep -vE '([0-9]{1,3}\.){3}[0-9]{1,3}|ironman|\.daw|in-addr\.arpa|sg-[0-9a-f]+|ami-[0-9a-f]+|vpc-|subnet-|i-[0-9a-f]{8,}' \
-		$(TF_LOG) | sed -e 's/^/  /' || true
+	terraform -chdir=$(TF_DIR) init -input=false
+	terraform -chdir=$(TF_DIR) destroy -var-file="$(abspath $(TFVARS))" -auto-approve
 	@# 'terraform destroy' NO borra el fichero de estado: lo deja vacio. Si se
 	@# deja ahi, 'make clean' lo interpreta como "laboratorio aun desplegado" y
 	@# aborta, obligando a 'make clean-force'. Se elimina aqui, que es el punto
 	@# donde sabemos con certeza que ya no queda ningun recurso vivo.
 	@rm -f $(TF_DIR)/terraform.tfstate $(TF_DIR)/terraform.tfstate.*
-	@rm -f $(ERR_FILE) $(ANSIBLE_LOG) $(TF_LOG)
+	@rm -f $(ERR_FILE)
 	@printf '%b\n' "$(GREEN)Infraestructura destruida.$(NC)"
 
 .PHONY: clean
@@ -238,14 +208,14 @@ clean: ## Borra los ficheros locales generados (no toca AWS)
 	fi
 	rm -rf $(TF_DIR)/.terraform $(TF_DIR)/.ssh
 	rm -f $(TF_DIR)/*.tfstate $(TF_DIR)/*.tfstate.* $(TF_DIR)/crash.log
-	rm -f $(INVENTORY) $(ERR_FILE) $(ANSIBLE_LOG) $(TF_LOG)
+	rm -f $(INVENTORY) $(ERR_FILE)
 	@printf '%b\n' "$(GREEN)Ficheros locales borrados.$(NC)"
 
 .PHONY: clean-force
 clean-force: ## Borra los ficheros locales aunque haya estado de Terraform (puede dejar recursos huerfanos en AWS)
 	rm -rf $(TF_DIR)/.terraform $(TF_DIR)/.ssh
 	rm -f $(TF_DIR)/*.tfstate $(TF_DIR)/*.tfstate.* $(TF_DIR)/crash.log
-	rm -f $(INVENTORY) $(ERR_FILE) $(ANSIBLE_LOG) $(TF_LOG)
+	rm -f $(INVENTORY) $(ERR_FILE)
 	@printf '%b\n' "$(RED)Ficheros locales borrados. Si el laboratorio estaba desplegado, sus recursos siguen en AWS: eliminalos con 'make destroy'.$(NC)"
 
 # ===========================================================================

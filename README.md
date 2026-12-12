@@ -131,7 +131,7 @@ Credenciales de AWS en `~/.aws/credentials` o por variables de entorno
 ```bash
 make help              # Lista los objetivos disponibles
 make deploy            # Sortea 2 o 3 errores, crea la infra y la deja rota
-make output            # IPs, dominio, errores introducidos y log de Terraform
+make output            # IPs, dominio y errores introducidos
 make errors            # Combinaciones válidas y la actual
 make test              # Verifica los 7 errores contra un BIND9 real (Docker)
 make destroy           # Destruye la infraestructura
@@ -139,10 +139,8 @@ make clean             # Borra los ficheros locales (no toca AWS)
 make check             # Valida todo SIN tocar AWS
 ```
 
-> `make deploy` muestra el progreso (qué recursos crea Terraform y el detalle
-> de cada tarea de Ansible), pero no las IPs ni el dominio: la salida de
-> Terraform se filtra antes de mostrarse. Esa información se consulta de
-> forma explícita con `make output`.
+> Al terminar, `make deploy` no muestra el bloque con las IPs y el dominio:
+> esa información se consulta con `make output`.
 
 ### Forzar una combinación concreta
 

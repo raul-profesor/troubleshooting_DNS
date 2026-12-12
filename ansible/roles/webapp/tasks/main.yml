@@ -37,6 +37,12 @@
   become: true
   register: app_git_clone
 
+- name: Mostrar el commit desplegado
+  ansible.builtin.debug:
+    msg: >-
+      Aplicacion desplegada (rama {{ app_git_branch }},
+      commit {{ app_git_clone.after | default('desconocido') | truncate(7, true, '') }})
+
 - name: Comprobar que el repositorio contiene la aplicacion
   ansible.builtin.stat:
     path: "{{ app_git_clone_dir }}/index.html"
