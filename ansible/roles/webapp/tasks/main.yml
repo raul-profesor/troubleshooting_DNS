@@ -103,6 +103,39 @@
   become: true
   notify: Restart nginx
 
+- name: Asignar propietario y grupo de la web
+  ansible.builtin.file:
+    path: /var/www/ironman
+    owner: nginx
+    group: nginx
+    recurse: true
+
+- name: Establecer permisos de directorios
+  ansible.builtin.find:
+    paths: /var/www/ironman
+    file_type: directory
+    recurse: true
+  register: web_directories
+
+- name: Aplicar permisos 755 a directorios
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    mode: '0755'
+  loop: "{{ web_directories.files }}"
+
+- name: Establecer permisos 644 a archivos
+  ansible.builtin.find:
+    paths: /var/www/ironman
+    file_type: file
+    recurse: true
+  register: web_files
+
+- name: Aplicar permisos 644 a archivos
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    mode: '0644'
+  loop: "{{ web_files.files }}"
+
 - name: Validar la sintaxis de nginx
   ansible.builtin.command:
     cmd: nginx -t
