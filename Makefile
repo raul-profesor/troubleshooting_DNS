@@ -31,6 +31,9 @@ SCRIPT_DIR  := scripts
 # consultarlo con 'make output'.
 ANSIBLE_LOG := .ansible-deploy.log
 
+# Log del ultimo despliegue de Terraform. Su salida tampoco se muestra.
+TF_LOG := .terraform-deploy.log
+
 # --- Colores ---------------------------------------------------------------
 BLUE  := \033[0;34m
 GREEN := \033[0;32m
@@ -127,8 +130,13 @@ apply: ## Crea la infraestructura con Terraform (3 EC2, SG, claves)
 		export TF_VAR_dns_sg_udp53_enabled=true; \
 	fi; \
 	export TF_VAR_dns_errors=$$(cat $(ERR_FILE)); \
-	terraform -chdir=$(TF_DIR) init -input=false && \
-	terraform -chdir=$(TF_DIR) apply -var-file="$(abspath $(TFVARS))" -input=false -auto-approve
+	terraform -chdir=$(TF_DIR) init -input=false > $(TF_LOG) 2>&1 && \
+	terraform -chdir=$(TF_DIR) apply -var-file="$(abspath $(TFVARS))" -input=false -auto-approve >> $(TF_LOG) 2>&1 || { \
+		rc=$$?; \
+		echo "$(RED)ERROR: la creacion de la infraestructura ha fallado ($$rc).$(NC)"; \
+		tail -n 30 $(TF_LOG); \
+		echo "$(RED)Log completo: $(TF_LOG)$(NC)"; \
+		exit $$rc; }
 	@chmod 600 $(TF_DIR)/.ssh/*.pem 2>/dev/null || true
 
 .PHONY: configure
@@ -203,6 +211,13 @@ output: ## Muestra las IPs y el dominio del laboratorio
 		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
 		cat $(ANSIBLE_LOG); \
 	fi
+	@if [ -f $(TF_LOG) ]; then \
+		printf '%b\n' ""; \
+		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
+		printf '%b\n' "  Log del ultimo despliegue (Terraform)"; \
+		printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"; \
+		cat $(TF_LOG); \
+	fi
 
 # ===========================================================================
 # Limpieza
@@ -210,14 +225,14 @@ output: ## Muestra las IPs y el dominio del laboratorio
 .PHONY: destroy
 destroy: ## Destruye la infraestructura del laboratorio
 	@printf '%b\n' "$(RED)Destruyendo la infraestructura...$(NC)"
-	terraform -chdir=$(TF_DIR) init -input=false
-	terraform -chdir=$(TF_DIR) destroy -var-file="$(abspath $(TFVARS))" -auto-approve
+	@terraform -chdir=$(TF_DIR) init -input=false > $(TF_LOG) 2>&1
+	@terraform -chdir=$(TF_DIR) destroy -var-file="$(abspath $(TFVARS))" -auto-approve >> $(TF_LOG) 2>&1
 	@# 'terraform destroy' NO borra el fichero de estado: lo deja vacio. Si se
 	@# deja ahi, 'make clean' lo interpreta como "laboratorio aun desplegado" y
 	@# aborta, obligando a 'make clean-force'. Se elimina aqui, que es el punto
 	@# donde sabemos con certeza que ya no queda ningun recurso vivo.
 	@rm -f $(TF_DIR)/terraform.tfstate $(TF_DIR)/terraform.tfstate.*
-	@rm -f $(ERR_FILE) $(ANSIBLE_LOG)
+	@rm -f $(ERR_FILE) $(ANSIBLE_LOG) $(TF_LOG)
 	@printf '%b\n' "$(GREEN)Infraestructura destruida.$(NC)"
 
 .PHONY: clean
@@ -230,14 +245,14 @@ clean: ## Borra los ficheros locales generados (no toca AWS)
 	fi
 	rm -rf $(TF_DIR)/.terraform $(TF_DIR)/.ssh
 	rm -f $(TF_DIR)/*.tfstate $(TF_DIR)/*.tfstate.* $(TF_DIR)/crash.log
-	rm -f $(INVENTORY) $(ERR_FILE) $(ANSIBLE_LOG)
+	rm -f $(INVENTORY) $(ERR_FILE) $(ANSIBLE_LOG) $(TF_LOG)
 	@printf '%b\n' "$(GREEN)Ficheros locales borrados.$(NC)"
 
 .PHONY: clean-force
 clean-force: ## Borra los ficheros locales aunque haya estado de Terraform (puede dejar recursos huerfanos en AWS)
 	rm -rf $(TF_DIR)/.terraform $(TF_DIR)/.ssh
 	rm -f $(TF_DIR)/*.tfstate $(TF_DIR)/*.tfstate.* $(TF_DIR)/crash.log
-	rm -f $(INVENTORY) $(ERR_FILE) $(ANSIBLE_LOG)
+	rm -f $(INVENTORY) $(ERR_FILE) $(ANSIBLE_LOG) $(TF_LOG)
 	@printf '%b\n' "$(RED)Ficheros locales borrados. Si el laboratorio estaba desplegado, sus recursos siguen en AWS: eliminalos con 'make destroy'.$(NC)"
 
 # ===========================================================================
