@@ -26,8 +26,8 @@ app_git_clone_dir: /opt/ironman-app
 # los ficheros y directorios son "nginx". Con otros valores (por ejemplo
 # root:root) nginx encuentra el fichero pero no puede leerlo, y responde 403.
 app_root: /var/www/ironman
-app_user: nginx
-app_group: nginx
+app_user: "{{ nginx_user }}"
+app_group: "{{ nginx_user }}"
 app_dir_mode: "0755"
 app_file_mode: "0644"
 

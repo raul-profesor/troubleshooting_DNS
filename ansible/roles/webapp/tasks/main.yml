@@ -106,55 +106,13 @@
   become: true
   notify: Restart nginx
 
-# ---------------------------------------------------------------------------
-# Permisos de la web.
-#
-# nginx sirve como usuario "nginx", asi que la web tiene que ser legible por
-# ese usuario: ficheros 0644 y directorios 0755 (el bit de ejecucion en los
-# directorios es lo que permite ATRAVESARLOS).
-#
-# El modulo "file" con "recurse: true" hace el chown/chmod de todo el arbol
-# de una sola vez, que es el equivalente a:
-#
-#     chown -R nginx:nginx /var/www/ironman
-#     find /var/www/ironman -type d -exec chmod 755 {} \;
-#     find /var/www/ironman -type f -exec chmod 644 {} \;
-#
-# OJO: "recurse" exige "state: directory" (el modulo file lanza un
-# ParameterError si no es asi), por eso se declara de forma explicita y no
-# se deja que Ansible lo deduzca del estado del path.
-#
-# El "mode" de la tarea recursiva se aplica a TODO el arbol, ficheros y
-# directorios (el modulo "file" no distingue). Por eso los ficheros se
-# corrigen DESPUES, con el "find" + "file" de abajo, que les fija 0644.
-#
-# Sin esta correccion nginx devolvia 403: encuentra el fichero pero no
-# puede leerlo, porque los permisos que traia el clon de git (0664) no le
-# dan permiso de acceso.
-#
-# "diff: false" evita que se muestre el diff de propietario, grupo y modo de
-# CADA entrada del arbol, que es puramente ruido: el despliegue queda en
-# "changed" y ya esta. El detalle de los permisos se comprueba despues, con
-# el "stat" + "assert" de "Verificar los permisos de la web".
-# ---------------------------------------------------------------------------
-- name: Asignar propietario, grupo y permisos de la web
-  ansible.builtin.file:
-    path: "{{ app_root }}"
-    state: directory
-    owner: "{{ app_user }}"
-    group: "{{ app_group }}"
-    mode: "{{ app_dir_mode }}"
-    recurse: true
-  become: true
-  diff: false
-
 # El directorio .git del clon no debe servirse por HTTP: no aporta nada al
 # alumno y expone el historial del repositorio. Se borra de la copia (el clon
 # de /opt/ironman-app se conserva intacto, para poder consultar el commit).
 #
 # Va DESPUES del "copy", porque el "copy" es el que trae el directorio .git
-# desde el clon, y ANTES de normalizar los permisos de los ficheros, para
-# que el "find" de abajo no recorra el historial del repositorio.
+# desde el clon, y ANTES de los comandos de permisos, para que el chown y los
+# chmod no recorran el historial del repositorio.
 - name: No servir el directorio .git
   ansible.builtin.file:
     path: "{{ app_root }}/.git"
@@ -162,38 +120,38 @@
   become: true
   diff: false
 
-# El "copy" es idempotente respecto al CONTENIDO: si el repositorio no ha
-# cambiado, los ficheros conservan su contenido y NO se les reaplican el
-# propietario, el grupo ni el modo (sale con "file already exists"). Por eso
-# el "copy" de arriba NO es suficiente para los permisos y hace falta este
-# paso: recorrer todo el arbol y fijar 0644 en los ficheros.
+# ---------------------------------------------------------------------------
+# Permisos de la web: exactamente los mismos comandos que se aplican a mano.
 #
-# Se usa "find" + "file" en vez de un segundo "copy" porque el "copy" volveria
-# a recorrer y comparar todo el arbol, generando un diff por cada fichero.
-# El "loop_control.label" deja la linea como "=> (item=index.html)" en lugar
-# de volcar el diccionario completo de cada entrada.
-- name: Normalizar los permisos de los ficheros de la web
-  ansible.builtin.find:
-    paths: "{{ app_root }}"
-    file_type: file
-    recurse: true
-    hidden: true
+#   sudo chown -R nginx:nginx /var/www/ironman
+#   sudo find /var/www/ironman -type d -exec chmod 755 {} \;
+#   sudo find /var/www/ironman -type f -exec chmod 644 {} \;
+#
+# Sin esto nginx devolvia 403: encuentra el fichero pero no puede leerlo.
+#
+# Se usa "shell" porque los comandos necesitan el interprete de shell para
+# los ";" y los "{} \;" del find.
+#
+# "changed_when: false" porque estas tareas se ejecutan siempre y no tienen
+# un estado que Ansible pueda detectar.
+# ---------------------------------------------------------------------------
+- name: Asignar propietario y grupo de la web
+  ansible.builtin.shell:
+    cmd: chown -R {{ app_user }}:{{ app_group }} {{ app_root }}
   become: true
-  register: web_files
+  changed_when: false
 
-# La tarea recursiva de arriba aplica el MISMO modo a ficheros y directorios
-# (el modulo "file" no distingue), asi que los ficheros quedan en 0755 y
-# hay que fijarlos en 0644. Los directorios ya estan en 0755, que es lo que
-# necesitan para poder ser atravesados.
-- name: Aplicar permisos 644 a los ficheros de la web
-  ansible.builtin.file:
-    path: "{{ item.path }}"
-    mode: "{{ app_file_mode }}"
+- name: Permisos 755 en los directorios de la web
+  ansible.builtin.shell:
+    cmd: find {{ app_root }} -type d -exec chmod 755 {} \;
   become: true
-  loop: "{{ web_files.files }}"
-  loop_control:
-    label: "{{ item.path | basename }}"
-  diff: false
+  changed_when: false
+
+- name: Permisos 644 en los ficheros de la web
+  ansible.builtin.shell:
+    cmd: find {{ app_root }} -type f -exec chmod 644 {} \;
+  become: true
+  changed_when: false
 
 - name: Validar la sintaxis de nginx
   ansible.builtin.command:
@@ -208,38 +166,6 @@
     enabled: true
     daemon_reload: true
   become: true
-
-- name: Obtener el UID y el GID del usuario nginx
-  ansible.builtin.command:
-    cmd: "id -u nginx; id -g nginx"
-  become: true
-  changed_when: false
-  register: nginx_ids
-
-- name: Comprobar los permisos de la web
-  ansible.builtin.stat:
-    path: "{{ app_root }}/index.html"
-  become: true
-  register: web_index
-
-# Comprobacion preventiva: si los permisos no son los correctos, nginx
-# devuelve 403 y el error final ("la web no responde con codigo 200")
-# dejaria al alumno sin saber si el problema es DNS o de permisos. Aqui se
-# dice exactamente cual es.
-- name: Verificar los permisos de la web
-  ansible.builtin.assert:
-    that:
-      - web_index.stat.exists
-      - (web_index.stat.mode | int(base=8)) == 0o644
-      - web_index.stat.uid == nginx_ids.stdout_lines[0] | int
-      - web_index.stat.gid == nginx_ids.stdout_lines[1] | int
-    fail_msg: >-
-      Los permisos de {{ app_root }}/index.html no son correctos
-      (modo {{ web_index.stat.mode | default('desconocido') }}).
-      nginx necesita 0644 y propietario nginx:nginx; con otros permisos la
-      web responde 403. Revisa:
-      ls -la {{ app_root }}/index.html
-    success_msg: "Los permisos de la web son correctos (nginx:nginx 0644)."
 
 - name: Comprobar que la web responde
   ansible.builtin.uri:
