@@ -6,8 +6,8 @@
 #   - named.conf.options : ACL de host confiables, recursion restringida,
 #                          cache y escucha en la IP privada.
 #   - named.conf.local   : declaracion de la zona directa y de la inversa.
-#   - db.campeones-ironman.daw         : zona directa (SOA, NS, A, CNAME).
-#   - db.campeones-ironman-rev.daw             : zona inversa (SOA, NS, PTR).
+#   - db.zone-direct     : zona directa (SOA, NS, A, CNAME).
+#   - db.zone-reverse    : zona inversa (SOA, NS, PTR).
 # ---------------------------------------------------------------------------
 
 - name: Instalar BIND9 y sus utilidades
@@ -62,7 +62,7 @@
 
 - name: Crear el archivo de zona directa
   ansible.builtin.template:
-    src: db.campeones-ironman.daw.j2
+    src: db.zone-direct.j2
     dest: "{{ bind9_zone_direct_file }}"
     owner: bind
     group: bind
@@ -72,7 +72,7 @@
 
 - name: Crear el archivo de zona inversa
   ansible.builtin.template:
-    src: db.campeones-ironman-rev.daw.j2
+    src: db.zone-reverse.j2
     dest: "{{ bind9_zone_reverse_file }}"
     owner: bind
     group: bind
@@ -86,17 +86,22 @@
   become: true
   changed_when: false
 
+# El "named-checkzone" imprime el nombre de la zona (el dominio del
+# laboratorio) en su salida. Con "no_log" esa salida no se muestra, de modo
+# que el dominio no aparece en el log del despliegue.
 - name: Validar la zona directa con named-checkzone
   ansible.builtin.command:
     cmd: "named-checkzone {{ domain_name }} {{ bind9_zone_direct_file }}"
   become: true
   changed_when: false
+  no_log: true
 
 - name: Validar la zona inversa con named-checkzone
   ansible.builtin.command:
     cmd: "named-checkzone {{ reverse_zone }} {{ bind9_zone_reverse_file }}"
   become: true
   changed_when: false
+  no_log: true
 
 - name: Arrancar y habilitar BIND9
   ansible.builtin.systemd_service:

@@ -30,7 +30,8 @@ options {
     allow-recursion { confiables; };
 
     // Las consultas autoritativas (las de nuestra propia zona) si se permiten
-    // a todo el mundo: cualquiera puede preguntarnos por campeones-ironman.daw.
+    // a todo el mundo: cualquiera puede preguntarnos por el nombre del
+    // dominio del laboratorio.
     allow-query { any; };
 
     // La cache de recursion tiene las mismas restricciones que la recursion.
@@ -38,8 +39,9 @@ options {
 
     // --- Transferencias de zona ---------------------------------------------
     // No permitimos que nadie nos pida el contenido de la zona. Esto es lo que
-    // se llama "DNS amplification": un atacante pregunta por campeones-ironman.daw y nuestra
-    // respuesta, mas grande, se la devuelve a su victima.
+    // se llama "DNS amplification": un atacante pregunta por el nombre del
+    // dominio del laboratorio y nuestra respuesta, mas grande, se la devuelve
+    // a su victima.
     allow-transfer { none; };
 
     // --- Escucha -------------------------------------------------------------

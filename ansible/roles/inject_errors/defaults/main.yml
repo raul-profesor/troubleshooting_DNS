@@ -34,8 +34,10 @@ inject_valid_combinations:
   - "5,8"
   - "7,8"
 
-inject_zone_file_real_name: "db.campeones-ironman.daw"
-inject_zone_file_wrong_name: "db.campeones-ironman-zone.daw"
+# Los nombres de los ficheros de zona NO llevan el dominio: el "mv" del
+# error 1 muestra el comando en el log del despliegue.
+inject_zone_file_real_name: "db.zone-direct"
+inject_zone_file_wrong_name: "db.zone-direct.broken"
 
 inject_syntax_broken_directive: "allow-query-cache { confiables; }"
 inject_syntax_broken_result: "allow-query-cache { confiables }"

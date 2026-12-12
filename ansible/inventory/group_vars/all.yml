@@ -57,8 +57,10 @@ bind9_packages:
 bind9_conf_dir: /etc/bind
 bind9_options_file: /etc/bind/named.conf.options
 bind9_local_file: /etc/bind/named.conf.local
-bind9_zone_direct_file: /etc/bind/db.campeones-ironman.daw
-bind9_zone_reverse_file: /etc/bind/db.campeones-ironman-rev.daw
+# Los ficheros de zona NO llevan el nombre del dominio: las tareas que los
+# despliegan muestran su ruta en el log del despliegue.
+bind9_zone_direct_file: /etc/bind/db.zone-direct
+bind9_zone_reverse_file: /etc/bind/db.zone-reverse
 bind9_cache_dir: /var/cache/bind
 
 # IP en la que BIND9 debe escuchar. Es la IP privada del servidor DNS en la
