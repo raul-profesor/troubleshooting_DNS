@@ -21,9 +21,13 @@ app_git_branch: main
 app_git_clone_dir: /opt/ironman-app
 
 # Destino final de la web, servido por nginx.
+#
+# La web la sirve el usuario "nginx", asi que el propietario y el grupo de
+# los ficheros y directorios son "nginx". Con otros valores (por ejemplo
+# root:root) nginx encuentra el fichero pero no puede leerlo, y responde 403.
 app_root: /var/www/ironman
-app_user: root
-app_group: root
+app_user: nginx
+app_group: nginx
 app_dir_mode: "0755"
 app_file_mode: "0644"
 
