@@ -26,6 +26,10 @@ TFVARS      := $(TF_DIR)/environments/dns-lab.tfvars
 SCRIPT      := ./scripts/select_errors.sh
 SCRIPT_DIR  := scripts
 
+# Fichero temporal donde 'make output' guarda los valores que necesita
+# (resolucion y URL). Se borra al terminar.
+OUTPUT_DATA := .output-data.tmp
+
 # --- Colores ---------------------------------------------------------------
 BLUE  := \033[0;34m
 GREEN := \033[0;32m
@@ -170,7 +174,9 @@ sync-inventory-errors: ## Actualiza dns_errors en el inventario con el valor de 
 
 # Los outputs con datos del laboratorio son "sensitive", asi que
 # "terraform output" los muestra como "<sensitive>". Para verlos hay que
-# pedirlos uno a uno con "-raw", que si devuelve el valor real.
+# pedir el valor real, y eso se hace con "-json", que devuelve todos los
+# outputs en UNA sola invocacion (con "-raw" habria que pedir uno a uno, y
+# cada invocacion de terraform tarda medio segundo).
 #
 # Se filtran dns_errors y dns_sg_udp53_enabled: revelarian que fallo se
 # inyecto (dns_sg_udp53_enabled alude al puerto 53).
@@ -180,18 +186,23 @@ output: ## Muestra las IPs y el dominio del laboratorio
 	@printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"
 	@printf '%b\n' "  Laboratorio de Troubleshooting DNS"
 	@printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"
-	@for o in dns_private_ip dns_public_ip web_private_ip web_public_ip \
-		client_private_ip client_public_ip domain_name web_hostname \
-		network_cidr reverse_zone reverse_zone_prefix dns_sg_id site_url \
-		private_key_path ansible_inventory_path; do \
-		v="$$(terraform -chdir=$(TF_DIR) output -raw $$o 2>/dev/null || true)"; \
-		[ -n "$$v" ] && printf '%b\n' "$$o = \"$$v\""; \
-	done
+	@terraform -chdir=$(TF_DIR) output -json 2>/dev/null \
+		| python3 -c 'import json,sys; \
+d=json.load(sys.stdin); \
+[print("%s = \"%s\"" % (k, v.get("value", ""))) for k, v in sorted(d.items()) \
+ if k not in ("dns_errors", "dns_sg_udp53_enabled")]' || true
 	@printf '%b\n' ""
 	@printf '%b\n' "dns_errors = \"$$(cat $(ERR_FILE) 2>/dev/null || true)\""
-	@DNS_IP="$$(terraform -chdir=$(TF_DIR) output -raw dns_private_ip 2>/dev/null || true)"; \
-	WEB_IP="$$(terraform -chdir=$(TF_DIR) output -raw web_public_ip 2>/dev/null || true)"; \
-	WEB_HOST="$$(terraform -chdir=$(TF_DIR) output -raw web_hostname 2>/dev/null || true)"; \
+	@terraform -chdir=$(TF_DIR) output -json 2>/dev/null \
+		| python3 -c 'import json,sys; \
+d=json.load(sys.stdin); \
+print("dns_private_ip = \"%s\"" % d["dns_private_ip"]["value"]); \
+print("web_public_ip = \"%s\"" % d["web_public_ip"]["value"]); \
+print("web_hostname = \"%s\"" % d["web_hostname"]["value"])' \
+		> $(OUTPUT_DATA) 2>/dev/null || true
+	@DNS_IP="$$(sed -n 's/^dns_private_ip = "\(.*\)"$$/\1/p' $(OUTPUT_DATA))"; \
+	WEB_IP="$$(sed -n 's/^web_public_ip = "\(.*\)"$$/\1/p' $(OUTPUT_DATA))"; \
+	WEB_HOST="$$(sed -n 's/^web_hostname = "\(.*\)"$$/\1/p' $(OUTPUT_DATA))"; \
 	if [ -n "$$DNS_IP" ]; then \
 		printf '%b\n' ""; \
 		printf '%b\n' "$(BLUE)El alumno debe consultar desde el cliente o desde su PC Windows:$(NC)"; \
@@ -200,6 +211,7 @@ output: ## Muestra las IPs y el dominio del laboratorio
 		printf '%b\n' "$(BLUE)La web (accesible por IP, no depende de DNS):$(NC)"; \
 		printf '%b\n' "  http://$$WEB_IP/"; \
 	fi
+	@rm -f $(OUTPUT_DATA)
 
 # ===========================================================================
 # Limpieza
