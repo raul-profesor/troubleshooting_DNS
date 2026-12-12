@@ -139,8 +139,10 @@ make clean             # Borra los ficheros locales (no toca AWS)
 make check             # Valida todo SIN tocar AWS
 ```
 
-> Al terminar, `make deploy` no muestra el bloque con las IPs y el dominio:
-> esa información se consulta con `make output`.
+> Al terminar, `make deploy` no muestra las IPs ni el dominio. Los outputs
+> de Terraform que contienen datos del laboratorio son `sensitive`, así que el
+> bloque `Outputs:` que imprime `terraform apply` los muestra como
+> `<sensitive>`. Esa información se consulta con `make output`.
 
 ### Forzar una combinación concreta
 

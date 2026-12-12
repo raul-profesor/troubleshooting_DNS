@@ -160,16 +160,27 @@ sync-inventory-errors: ## Actualiza dns_errors en el inventario con el valor de 
 		printf '%s\n' "dns_errors=$$(cat $(ERR_FILE))" >> $(INVENTORY); \
 	fi
 
-# Se filtran dns_errors y dns_sg_udp53_enabled del 'terraform output':
-# revelarian que fallo se inyecto (dns_sg_udp53_enabled alude al puerto 53).
+# Los outputs con datos del laboratorio son "sensitive", asi que
+# "terraform output" los muestra como "<sensitive>". Para verlos hay que
+# pedirlos uno a uno con "-raw", que si devuelve el valor real.
+#
+# Se filtran dns_errors y dns_sg_udp53_enabled: revelarian que fallo se
+# inyecto (dns_sg_udp53_enabled alude al puerto 53).
 .PHONY: output
 output: ## Muestra las IPs y el dominio del laboratorio
 	@printf '%b\n' ""
 	@printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"
 	@printf '%b\n' "  Laboratorio de Troubleshooting DNS"
 	@printf '%b\n' "$(BLUE)══════════════════════════════════════════════════════════════$(NC)"
-	@terraform -chdir=$(TF_DIR) output 2>/dev/null \
-		| grep -vE '^(dns_errors|dns_sg_udp53_enabled)[[:space:]]*=' || true
+	@for o in dns_private_ip dns_public_ip web_private_ip web_public_ip \
+		client_private_ip client_public_ip domain_name web_hostname \
+		network_cidr reverse_zone reverse_zone_prefix dns_sg_id site_url \
+		private_key_path ansible_inventory_path; do \
+		v="$$(terraform -chdir=$(TF_DIR) output -raw $$o 2>/dev/null || true)"; \
+		[ -n "$$v" ] && printf '%b\n' "$$o = \"$$v\""; \
+	done
+	@printf '%b\n' ""
+	@printf '%b\n' "dns_errors = \"$$(cat $(ERR_FILE) 2>/dev/null || true)\""
 	@DNS_IP="$$(terraform -chdir=$(TF_DIR) output -raw dns_private_ip 2>/dev/null || true)"; \
 	WEB_IP="$$(terraform -chdir=$(TF_DIR) output -raw web_public_ip 2>/dev/null || true)"; \
 	WEB_HOST="$$(terraform -chdir=$(TF_DIR) output -raw web_hostname 2>/dev/null || true)"; \

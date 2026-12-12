@@ -33,66 +33,85 @@ locals {
 
 # ---------------------------------------------------------------------------
 # Outputs
+#
+# Los outputs que contienen datos del laboratorio (IPs, dominio, identificadores)
+# son "sensitive": terraform los sustituye por "<sensitive>" al mostrarlos, de
+# modo que el bloque "Outputs:" que imprime "terraform apply" NO revela nada.
+#
+# El valor real sigue disponible con "terraform output -raw <nombre>", que es
+# lo que usa "make output".
 # ---------------------------------------------------------------------------
 
 output "dns_private_ip" {
   description = "IP privada del servidor DNS"
   value       = module.dns.private_ip
+  sensitive   = true
 }
 
 output "dns_public_ip" {
   description = "IP publica del servidor DNS"
   value       = module.dns.public_ip
+  sensitive   = true
 }
 
 output "web_private_ip" {
   description = "IP privada del servidor web"
   value       = module.web.private_ip
+  sensitive   = true
 }
 
 output "web_public_ip" {
   description = "IP publica del servidor web"
   value       = module.web.public_ip
+  sensitive   = true
 }
 
 output "client_private_ip" {
   description = "IP privada del cliente"
   value       = module.client.private_ip
+  sensitive   = true
 }
 
 output "client_public_ip" {
   description = "IP publica del cliente"
   value       = module.client.public_ip
+  sensitive   = true
 }
 
 output "domain_name" {
   description = "Dominio de trabajo"
   value       = var.domain_name
+  sensitive   = true
 }
 
 output "web_hostname" {
   description = "FQDN del servidor web"
   value       = var.web_hostname
+  sensitive   = true
 }
 
 output "network_cidr" {
   description = "CIDR de la red privada del laboratorio"
   value       = local.network_cidr
+  sensitive   = true
 }
 
 output "reverse_zone" {
   description = "Zona inversa (in-addr.arpa) de la red privada"
   value       = local.reverse_zone
+  sensitive   = true
 }
 
 output "reverse_zone_prefix" {
   description = "Prefijo de la zona inversa (p. ej. 10 para 10.in-addr.arpa)"
   value       = local.reverse_zone_prefix
+  sensitive   = true
 }
 
 output "dns_sg_id" {
   description = "ID del security group del servidor DNS"
   value       = aws_security_group.dns.id
+  sensitive   = true
 }
 
 output "dns_sg_udp53_enabled" {
@@ -108,6 +127,7 @@ output "dns_errors" {
 output "site_url" {
   description = "URL publica de la web (acceso por IP, sin depender de DNS)"
   value       = "http://${module.web.public_ip}/"
+  sensitive   = true
 }
 
 output "private_key_path" {
