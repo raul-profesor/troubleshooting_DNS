@@ -134,11 +134,18 @@ configure: ## Instala y configura el software del laboratorio
 			echo "$(RED)ERROR: los parametros del despliegue no son validos.$(NC)"; \
 			exit 1; }; \
 		mv $(ERR_FILE).tmp $(ERR_FILE); \
-		$(MAKE) --no-print-directory sync-inventory-errors; \
+		$(MAKE) --no-print-directory sync-inventory-errors || exit 1; \
 		printf '%b\n' "$(BLUE)Preparando el escenario del laboratorio...$(NC)"; \
 	elif [ ! -f $(ERR_FILE) ]; then \
-		$(SCRIPT) > $(ERR_FILE).tmp && mv $(ERR_FILE).tmp $(ERR_FILE); \
+		$(SCRIPT) > $(ERR_FILE).tmp || { \
+			rm -f $(ERR_FILE).tmp; \
+			echo "$(RED)ERROR: no se ha podido preparar el escenario del laboratorio.$(NC)"; \
+			exit 1; }; \
+		mv $(ERR_FILE).tmp $(ERR_FILE); \
 		printf '%b\n' "$(BLUE)Preparando el escenario del laboratorio...$(NC)"; \
+	elif ! $(SCRIPT) --validate-file $(ERR_FILE) 2>/dev/null; then \
+		echo "$(RED)ERROR: $(ERR_FILE) no contiene una combinacion de errores valida.$(NC)"; \
+		exit 1; \
 	fi
 	@printf '%b\n' "$(BLUE)[2/2] Ansible: instalando y configurando BIND9, nginx y la web...$(NC)"
 	@test -f $(INVENTORY) || { \
@@ -157,7 +164,8 @@ sync-inventory-errors: ## Actualiza dns_errors en el inventario con el valor de 
 	if grep -q '^dns_errors=' $(INVENTORY); then \
 		sed -i "s/^dns_errors=.*/dns_errors=$$(cat $(ERR_FILE))/" $(INVENTORY); \
 	else \
-		printf '%s\n' "dns_errors=$$(cat $(ERR_FILE))" >> $(INVENTORY); \
+		echo "$(RED)ERROR: el inventario no contiene la variable dns_errors.$(NC)"; \
+		exit 1; \
 	fi
 
 # Los outputs con datos del laboratorio son "sensitive", asi que

@@ -198,6 +198,23 @@ case "$ARG" in
     echo "OK: todos los errores del sorteo son alcanzables."
     exit 0
     ;;
+  --validate-file)
+    # Valida el contenido de un fichero con la combinacion de errores.
+    # Lo usa 'make configure' para detectar un .dns_errors corrupto: sin
+    # esta comprobacion, el despliegue continuaria con un valor invalido
+    # sin avisar de nada.
+    file="${2:-}"
+    if [ ! -f "$file" ]; then
+      echo "El fichero '$file' no existe." >&2
+      exit 1
+    fi
+    combo="$(tr -d '[:space:]' < "$file")"
+    if is_valid_combination "$combo"; then
+      exit 0
+    fi
+    echo "La combinacion guardada en '$file' no es valida." >&2
+    exit 1
+    ;;
   "")
     # Sortear una de las validas.
     total=${#VALID_COMBINATIONS[@]}
